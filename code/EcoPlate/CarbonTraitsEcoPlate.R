@@ -26,6 +26,7 @@ file.names <- list.files(path = file.path, all.files=FALSE,
                          full.names=FALSE, ignore.case=FALSE, include.dirs=FALSE)
 
 file.names <- file.names[grep("*_VP_*", file.names)]
+file.names
 
 hours <- c()
 strains <- c()

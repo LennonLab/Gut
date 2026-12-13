@@ -30,14 +30,14 @@ RAC <- function(x = ""){
 ```{r}
 process <- function(x = "", channel = "", scale = ""){
   if(scale == TRUE){
-    fcs <- flowCore::read.FCS(file = x, transformation = "scale")
+    fcs <- flowCore::read.FCS(file = x, transformation = "scale", truncate_max_range = FALSE)
   }
   else{
-    fcs <- flowCore::read.FCS(file = x)
+    fcs <- flowCore::read.FCS(file = x, truncate_max_range = FALSE)
   }
   flow <- flowCore::exprs(fcs)
-  RSG_H <- as.data.frame(flow[,channel])
-  rac <- RAC(x = RSG_H)
+  RSG_H <- data.frame("Act" = flow[,channel])
+  rac <- RAC(x = RSG_H$Act)
   ranks <- as.vector(seq(1,length(rac)))
   rac <- cbind(ranks, rac)
   return(rac)

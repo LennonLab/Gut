@@ -32,8 +32,8 @@ theme_set(theme_classic() +
         axis.text.y = element_text(margin = margin(r = 5)),
         axis.line.x = element_blank(),
         axis.line.y = element_blank(),
-        axis.ticks.x = element_line(size = 1),
-        axis.ticks.y = element_line(size = 1),
+        axis.ticks.x = element_line(linewidth = 1),
+        axis.ticks.y = element_line(linewidth = 1),
         axis.ticks.length = unit(.1, "in"),
         plot.title = element_text(hjust = 0.5, size = 20, face = "bold"),
         panel.border = element_rect(color = "black", fill = NA, size = 1.5),
@@ -89,7 +89,8 @@ colnames(mean_tau) <- c("Name", "Theor_RT", "Villi", "Exp_RT", "Va", "Pe")
 
 NV_20200218_25 <- read.csv("../data/RTD/20200218_NV_RTD_trim.csv", header = TRUE, sep = ",")
 NV_20200218_25 <- RTD(NV_20200218_25)
-NV_20200218_25_Tau <- integrate.xy(NV_20200218_25$Time, NV_20200218_25$tE, a = 0, b= 30)
+NV_20200218_25 <- NV_20200218_25[-1,]
+#NV_20200218_25_Tau <- integrate.xy(NV_20200218_25$Time, NV_20200218_25$tE, a = 0, b= 30)
 model<-nls((NV_20200218_25$E~sqrt((va * pe)/(4*pi*(NV_20200218_25$Time^3))) * exp((-pe*(va-NV_20200218_25$Time)^2)/(4*va*NV_20200218_25$Time))),
  start=list(va = 10, pe = 10), data = NV_20200218_25, trace=TRUE)
 mean_tau <- rbind(mean_tau, c("NV_20200218_25", 25, 0, NV_20200218_25_Tau, coef(model)[1], coef(model)[2]))
@@ -144,6 +145,19 @@ Total$HV_25 <- (HV_20200212_25$E + HV_20200218_25$E)/2
 Total$NV_14 <- (NV_20200211_14$E + NV_20200219_14$E)/2
 Total$NV_25 <- (NV_20200212_25$E + NV_20200218_25$E)/2
 
+RTD_Ex <- ggplot(Total, aes(x = Time, y = HV_14))+
+  geom_bar(data = Total, fill = adjustcolor("black", alpha.f = 0.2), stat = "identity", col = "white")+
+  xlab("Time")+
+  ylab("Proportion of particles\n exiting gut - E(t)")
+  
+RTD_Ex
+
+ggsave("../output/RTD_Ex.png",width = 10, height = 5)
+ggsave("../output/RTD_Ex.pdf",width = 10, height = 5)
+
+```
+
+```{r}
 mean_tau$Exp_RT <- as.numeric(mean_tau$Exp_RT)
 mean_tau$Pe <- as.numeric(mean_tau$Pe)
 mean_tau$Va <- as.numeric(mean_tau$Va)
@@ -564,6 +578,7 @@ ggarrange(Median_avg, Peak_avg, ncol = 2, nrow = 1)
 ggsave("../output/Median_peak_avg.pdf", width = 30, height = 10)
 ggsave("../output/Median_peak_avg.png", width = 30, height = 10)
 ```
+
 ```{r}
 RT_25 <- ggplot(Total, aes(x = Time, y = HV_25, fill = "HV"))+
   geom_bar(inherit.aes = TRUE, stat = "identity", col = "white")+
