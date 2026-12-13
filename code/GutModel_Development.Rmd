@@ -766,18 +766,20 @@ OTUs <- read.otu(shared = "../data/mothur/GM.final.shared", cutoff = "0.03")
 
 BiocManager::install("biomformat")
 library("biomformat")
-OTUs <- t(OTUs)
 
 ASVs <- read.csv("../dada2/Gut_ASV.csv", sep = ",")
 rownames(ASVs) <- rownames(OTUs)
 ASVs <- ASVs[,-1]
+
+OTUs <- t(OTUs)
+ASVs <- t(ASVs)
 
 
 #Import Taxonomy
 OTUs.tax <- read.tax(taxonomy = "../data/mothur/GM.final.taxonomy", format = "rdp")
 ASVs.tax <- read.csv("../dada2/Gut_ASV_taxa.csv", sep = ",")
 
-Gut_biom <- make_biom(data = OTUs, observation_metadata = OTUs.tax, matrix_element_type = "int")
+Gut_biom <- make_biom(data = ASVs, observation_metadata = ASVs.tax, matrix_element_type = "int")
 write_biom(Gut_biom, "../data/GM_biom.biom")
 
 mean(rowSums(OTUs))
