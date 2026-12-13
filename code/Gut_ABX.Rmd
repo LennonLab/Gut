@@ -1,0 +1,343 @@
+---
+title: "Gut_ABX"
+output: pdf_document
+date: "2023-02-28"
+---
+
+```{r setup, include = FALSE}
+rm(list=ls())
+getwd()
+
+package.list <- c("ggplot2","scales","here", "car", "betareg", "lmtest", "emmeans", "multcompView", "lsmeans", "multcomp")
+
+for (package in package.list) {
+  if (!require(package, character.only=T, quietly=T)) { 
+    install.packages(package, dependencies = TRUE)
+    library(package, character.only=T)
+  } }
+
+```
+
+```{r figure_setup}
+my.cols <- RColorBrewer::brewer.pal(n = 4, name = "Greys")[3:4]
+
+# Set theme for figures in the paper
+theme_set(theme_classic() + 
+  theme(axis.title = element_text(size = 16),
+        axis.title.x = element_text(margin = margin(t = 15, b = 15)),
+        axis.title.y = element_text(margin = margin(l = 15, r = 15)),
+        axis.text = element_text(size = 14),
+        axis.text.x = element_text(margin = margin(t = 5)),
+        axis.text.y = element_text(margin = margin(r = 5)),
+        #axis.line.x = element_line(linewidth = 1),
+        #axis.line.y = element_line(linewidth = 1),
+        axis.line.x = element_blank(),
+        axis.line.y = element_blank(),
+        axis.ticks.x = element_line(linewidth = 1),
+        axis.ticks.y = element_line(linewidth = 1),
+        axis.ticks.length = unit(.1, "in"),
+        panel.border = element_rect(color = "black", fill = NA, linewidth = 1.5),
+        legend.text = element_text(size = 10),
+        strip.text = element_text(size = 14),
+        strip.background = element_blank()
+        ))
+```
+
+```{r}
+here()
+ABX_BLAA <- read.csv("../data/ABX/AMXI_BLAA.csv", header = TRUE)
+
+ABX_Std <- as.data.frame(c(0,4,8,12,16,20,0,4,8,12,16,20))
+ABX_Std$A490 <- as.numeric(ABX_BLAA[91, 30:41])
+colnames(ABX_Std) <- c("Conc", "A490")
+std <- lm(data = ABX_Std, A490 ~ Conc)
+summary(std)
+
+ABX_BLAA$A1 <- ABX_BLAA$A1 - ABX_BLAA$A9
+ABX_BLAA$A5 <- ABX_BLAA$A5 - ABX_BLAA$A9
+ABX_BLAA$B1 <- ABX_BLAA$B1 - ABX_BLAA$B9
+ABX_BLAA$B5 <- ABX_BLAA$B5 - ABX_BLAA$B9
+ABX_BLAA$C1 <- ABX_BLAA$C1 - ABX_BLAA$C9
+ABX_BLAA$C5 <- ABX_BLAA$C5 - ABX_BLAA$C9
+ABX_BLAA$D1 <- ABX_BLAA$D1 - ABX_BLAA$D9
+ABX_BLAA$D5 <- ABX_BLAA$D5 - ABX_BLAA$D9
+ABX_BLAA <- ABX_BLAA[,c(1,2,5,9,12,16,19,23,26)]
+
+Math <- as.data.frame(t(ABX_BLAA[c(1,9),-c(1)]))
+Math$Flow <- c("2 mL/min", "2 mL/min", "2 mL/min", "2 mL/min", "10 mL/min", "10 mL/min", "10 mL/min", "10 mL/min")
+Math$Time <- c("Post", "Post", "Pre", "Pre", "Post", "Post", "Pre", "Pre")
+Math$ABS <- Math[,2] - Math[,1]
+Math$Conc <- (Math$ABS - std$coefficients[1])/std$coefficients[2] 
+Math$BLA <- Math$Conc/(8 * 0.05)
+Math$Time <- factor(Math$Time, levels = c("Pre", "Post"))
+Math$Flow <- factor(Math$Flow, levels = c("2 mL/min", "10 mL/min"))
+Math$MIC_Delta <- c(0.7244310, NA, 1.0624082, NA, 1.0558389, NA, 1.0385618, NA)
+
+BLA_Delta <- ggplot(data = Math, aes(x = BLA, y = MIC_Delta))+
+  geom_point()
+
+BLA_Delta
+
+BLA <- ggplot(data = Math, aes(x = Flow, y = BLA, fill = Time, color = Time))+
+  geom_boxplot()+
+  ylab(expression(atop(paste(beta ~ "-lactamase activity"),"(nmole/min/mL)")))+
+  xlab("Flow Rate (mL/min)")+
+  scale_fill_manual(values = c("light blue", "dark blue"))+
+  scale_color_manual(values = c("light blue", "dark blue"))
+
+BLA
+
+ggsave("../output/BLAA_Gut.pdf")
+ggsave("../output/BLAA_Gut.png")
+
+
+
+A <- ggplot(data = ABX_BLAA, aes(x = Time, y = A1))+
+  geom_point()+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = A5), color = "black")+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = B1), color = "red")+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = B5), color = "red")+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = C1), color = "blue")+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = C5), color = "blue")+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = D1), color = "green")+
+  geom_point(data = ABX_BLAA, aes(x = Time, y = D5), color = "green")+
+  ylab("490A")
+  xlab("Time (min)")
+
+A
+```
+
+```{r}
+
+```
+
+```{r}
+ABX <- read.csv("../data/ABX/ABX_Pilot_CFUs.csv", header = TRUE)
+
+ABX_tol <- data.frame(matrix(ncol = 5, nrow = 0))
+
+for(n in unique(ABX$Set)){
+  for(x in unique(ABX$Flow)){
+    for(y in unique(ABX$Time)){
+      abx <- mean(subset(ABX, ABX$Exp == "0.1 mg/mL" & ABX$Time == y & ABX$Flow == x & ABX$Set == n & ABX$Plate == "LB + AMX")$N)
+      tot <- mean(subset(ABX, ABX$Exp == "0.1 mg/mL" & ABX$Time == y & ABX$Flow == x & ABX$Set == n & ABX$Plate == "LB")$N)
+      ABX_tol <- rbind(ABX_tol, c(x, y, n, abx/tot, abx))
+    }
+  }
+}
+
+colnames(ABX_tol) <- c("Flow", "Time", "Set", "Tolerance", "N_abx")
+
+ABX$Flow <- as.factor(ABX$Flow)
+ABX$Time <- factor(ABX$Time, levels = c("Pre", "Post"))
+ABX$Plate <- factor(ABX$Plate, levels = c("LB", "LB + AMX"))
+
+ABX_tol$Flow <- factor(ABX_tol$Flow, levels = c("2", "4", "8", "10"))
+ABX_tol$Time <- factor(ABX_tol$Time, levels = c("Pre", "Post"))
+ABX_tol$Tolerance <- as.numeric(ABX_tol$Tolerance)
+
+ABX_tol[11,4] <- 1e-05
+ABX_tol[11,5] <- 10000
+
+
+
+Type <- ggplot(data = subset(ABX, ABX$Exp == "0.1 mg/mL"), aes(x = Flow, y = log(N, 10), fill = Time, color = Time))+
+  geom_boxplot()+
+  ylab("N (CFU/mL)")+
+  xlab("Flow Rate (mL/min)")+
+  scale_fill_manual(values = c("light blue", "dark blue"))+
+  scale_color_manual(values = c("light blue", "dark blue"))+
+  facet_wrap(~Plate)+
+  labs(color = "Amoxicillin \nexposure", fill = "Amoxicillin \nexposure")+
+  scale_y_continuous(labels = label_math(expr = 10^.x, format = force))
+
+Type
+
+ggsave("../output/ABX_N.pdf")
+ggsave("../output/ABX_N.png", width = 8, height = 5)
+
+
+
+
+Tol <- ggplot(data = ABX_tol, aes(x = Flow, y = Tolerance*100, fill = Time, color = Time))+
+  geom_boxplot()+
+  ylab("Rate of resistance (%)")+
+  xlab("Flow Rate (mL/min)")+
+  scale_fill_manual(values = c("light blue", "dark blue"))+
+  scale_color_manual(values = c("light blue", "dark blue"))+
+  labs(color = "Amoxicillin \nexposure", fill = "Amoxicillin \nexposure")
+
+Tol
+
+model <- lm(data = ABX_tol, Tolerance ~ Flow * Time)
+model2 <- lm(data = ABX_tol, Tolerance ~ Flow)
+anova(model2, model)
+summary(model)
+AIC(model)
+
+ggsave("../output/ABX_Tol.pdf")
+ggsave("../output/ABX_Tol.png", width = 7, height = 6)
+
+
+
+
+ABX_fold <- data.frame(matrix(ncol = 3, nrow = 0))
+
+for(n in unique(ABX_tol$Set)){
+  for(x in unique(ABX_tol$Flow)){
+      pre <- as.numeric(subset(ABX_tol, ABX_tol$Flow == x & ABX_tol$Set == n & ABX_tol$Time == "Pre")$N_abx)
+      post <- as.numeric(subset(ABX_tol, ABX_tol$Flow == x & ABX_tol$Set == n & ABX_tol$Time == "Post")$N_abx)
+      ABX_fold <- rbind(ABX_fold, c(x, n, post/pre))
+  }
+}
+
+colnames(ABX_fold) <- c("Flow", "Set", "Fold")
+
+ABX_fold$Flow <- factor(ABX_fold$Flow, levels = c("2","4","8", "10"))
+ABX_fold$Fold <- as.numeric(ABX_fold$Fold)
+
+
+Fold <- ggplot(data = ABX_fold, aes(x = Flow, y = Fold))+
+  geom_boxplot()+
+  ylab("Fold change in \namoxicillin resistance rate")+
+  xlab("Flow Rate (mL/min)")
+
+
+Fold
+
+ggsave("../output/ABX_Fold.pdf")
+ggsave("../output/ABX_Fold.png", width = 7, height = 6)
+
+t.test(data =ABX_fold, Fold ~ Flow)
+```
+
+```{r}
+FP7_MIC <- read.csv("../data/ABX/FP7B_OD600.csv", header = TRUE)
+
+unique(FP7_MIC$AMX)
+
+MIC <- ggplot(data = FP7_MIC, aes(x = log(AMX + 1,10), y = OD600))+
+  geom_point()+
+  ylab("OD600")+
+  xlab("Amoxicillin (ug/mL)")+
+  scale_x_continuous(labels = label_math(expr = 10^.x, format = force))
+
+MIC
+
+ggsave("../output/AMX_MIC.pdf")
+ggsave("../output/AMX_MIC.png")
+
+MIC_fitness <- ggplot(data = subset(AMXI_MICsum, AMXI_MICsum$AMX == 0), aes(x = Treat, y = Delta))+
+  geom_boxplot(aes(color = PrPo, fill = PrPo))
+
+MIC_fitness
+```
+
+```{r}
+AMXI_MIC <- read.csv("../data/ABX/AMXI_OD600.csv", header = TRUE)
+
+AMXI_MICsum <- as.data.frame(rep(unique(AMXI_MIC$Isolate), 12))
+colnames(AMXI_MICsum) <- "Isolate"
+AMXI_MICsum$AMX <- c(rep(1000, 29), rep(500, 29), rep(250, 29), rep(125, 29), rep(62.5, 29), rep(31.25, 29), rep(15.625, 29), rep(7.8125, 29), rep(3.90625, 29), rep(1.953125, 29), rep(0.9765625, 29), rep(0, 29))
+AMXI_MICsum$Treat <- c(rep(c(rep("2 mL/min", 10), rep("10 mL/min", 12), rep("2 mL/min", 4), rep("10 mL/min", 3)),12))
+AMXI_MICsum$PrPo <- c(rep(c(rep("Post-Amoxicillin Treatment", 7), rep("Pre-Amoxicillin Treatment", 3), rep("Post-Amoxicillin Treatment", 8), rep("Pre-Amoxicillin Treatment", 4), rep("Post-Amoxicillin Treatment", 4), rep("Pre-Amoxicillin Treatment", 3)),12))
+AMXI_MICsum$ID <- c(rep(c(NA, "Klebsiella", NA, NA, NA, rep("Klebsiella", 4), NA, NA, "Klebsiella", "Pantoea", rep("Klebsiella", 3), NA, NA, "Citrobacter", rep("Klebsiella", 5), NA, "Klebsiella", "Serratia", "Serratia", NA), 12))
+
+for(i in unique(AMXI_MIC$Isolate)){
+  for(a in unique(AMXI_MIC$AMX)){
+    AMXI_MICsum$OD600[AMXI_MICsum$AMX == a & AMXI_MICsum$Isolate == i] <- mean(subset(AMXI_MIC, AMXI_MIC$AMX == a & AMXI_MIC$Isolate == i)$OD600)
+  }
+}
+
+AMXI_MICsum$AMXf <- as.factor(AMXI_MICsum$AMX)
+AMXI_MICsum$ID <- as.factor(AMXI_MICsum$ID)
+AMXI_MICsum$Max <- rep(AMXI_MICsum$OD600[AMXI_MICsum$AMX == 0.9765625], 12)
+AMXI_MICsum$Delta <- (AMXI_MICsum$OD600)/(AMXI_MICsum$Max)
+AMXI_MICsum$PrPo <- factor(AMXI_MICsum$PrPo, levels = c("Pre-Amoxicillin Treatment", "Post-Amoxicillin Treatment"))
+```
+
+```{r}
+
+model.beta = betareg(data = subset(AMXI_MICsum, AMXI_MICsum$AMX == 1000), Delta~PrPo+Treat+PrPo:Treat)
+summary(model.beta)
+lrtest(model.beta)
+joint_tests(model.beta)
+Anova(model.beta)
+
+plot(model.beta)
+marginal = emmeans(model.beta, ~Treat+PrPo+Treat:PrPo)
+pairs(marginal, adjust="tukey")
+Sum = cld(marginal, alpha = 0.5, Letters = letters, adjust = "tukey", reversed = TRUE)
+Sum
+
+ggplot(Sum, aes(x = PrPo, y = emmean)) +
+   geom_errorbar(aes(ymin = asymp.LCL,
+                     ymax = asymp.UCL),
+                     width = 0.05,
+                     size  = 0.5) +
+   geom_point(shape = 15,
+              size  = 4) +
+   theme_bw()
+Sum <- rbind(Sum[3,], Sum[2,], Sum[4,], Sum[1,])
+Sum$PrPo <- factor(Sum$PrPo, levels = c("Pre-Amoxicillin Treatment", "Post-Amoxicillin Treatment"))
+Sum$Treat <- factor(Sum$Treat, levels = c("2 mL/min", "10 mL/min"))
+
+MIC <- ggplot(data = Sum, aes(x = Treat:PrPo, y = emmean, color = PrPo))+
+  geom_point(shape = 15, size = 5)+
+  geom_errorbar(aes(ymin = asymp.LCL, ymax = asymp.UCL), width = 0.05, size  = 0.5) +
+  ylab("EM mean proportion of growth on \n1 mg/mL amoxicillin")+
+  xlab("")+
+  scale_color_manual(values = c("light blue", "dark blue"), labels = c("Pre", "Post"))+
+  labs(color = "Amoxicillin \nexposure")+
+  annotate("text", x = 1:4, y = Sum$asymp.UCL + 0.05, label = gsub(" ", "", Sum$.group))+
+  scale_x_discrete("Flow rate (mL/min)", labels = c("2", "2", "10", "10"))
+
+MIC
+
+ggsave("../output/AMX_MIC_conc.pdf")
+ggsave("../output/AMX_MIC_conc.png")
+```
+
+```{r}
+
+plot()
+
+model.beta = betareg(data = subset(AMXI_MICsum, AMXI_MICsum$AMX == 0.9765625), Delta~PrPo+Treat+PrPo:Treat)
+summary(model.beta)
+lrtest(model.beta)
+joint_tests(model.beta)
+Anova(model.beta)
+
+plot(model.beta)
+marginal = emmeans(model.beta, ~Treat+PrPo+Treat:PrPo)
+pairs(marginal, adjust="tukey")
+Sum = cld(marginal, alpha = 0.5, Letters = letters, adjust = "tukey", reversed = TRUE)
+Sum
+
+ggplot(Sum, aes(x = PrPo, y = emmean)) +
+   geom_errorbar(aes(ymin = asymp.LCL,
+                     ymax = asymp.UCL),
+                     width = 0.05,
+                     size  = 0.5) +
+   geom_point(shape = 15,
+              size  = 4) +
+   theme_bw()
+Sum <- rbind(Sum[3,], Sum[2,], Sum[4,], Sum[1,])
+Sum$PrPo <- factor(Sum$PrPo, levels = c("Pre-Amoxicillin Treatment", "Post-Amoxicillin Treatment"))
+Sum$Treat <- factor(Sum$Treat, levels = c("2 mL/min", "10 mL/min"))
+
+MIC <- ggplot(data = Sum, aes(x = Treat:PrPo, y = emmean, color = PrPo))+
+  geom_point(shape = 15, size = 5)+
+  geom_errorbar(aes(ymin = asymp.LCL, ymax = asymp.UCL), width = 0.05, size  = 0.5) +
+  ylab("EM mean proportion of growth on \n1 mg/mL Amoxicillin")+
+  xlab("")+
+  scale_color_manual(values = c("light blue", "dark blue"), labels = c("Pre", "Post"))+
+  labs(color = "Amoxicillin Exposure")+
+  annotate("text", x = 1:4, y = Sum$asymp.UCL + 0.05, label = gsub(" ", "", Sum$.group))+
+  scale_x_discrete("Flow rate", labels = c("2 mL/min", "2 mL/min", "10 mL/min", "10 mL/min"))
+
+MIC
+
+ggsave("../output/AMX_MIC.pdf")
+ggsave("../output/AMX_MIC.png")
+```

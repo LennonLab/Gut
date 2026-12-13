@@ -1,0 +1,69 @@
+Flow,Time,Exp,Plate,Set,CFU,Dilution,N
+2,Pre,1000 mg/day,LB,1,459,-5,45900000
+2,Pre,1000 mg/day,LB,1,57,-6,57000000
+2,Pre,1000 mg/day,LB,1,7,-7,70000000
+2,Pre,1000 mg/day,LB + AMX,1,0,-2,0
+2,Pre,1000 mg/day,LB + AMX,1,0,-4,0
+2,Pre,1000 mg/day,LB + AMX,1,0,-6,0
+2,Post,1000 mg/day,LB,1,7,-5,700000
+2,Post,1000 mg/day,LB,1,3,-6,3000000
+2,Post,1000 mg/day,LB,1,0,-7,0
+2,Post,1000 mg/day,LB + AMX,1,0,-2,0
+2,Post,1000 mg/day,LB + AMX,1,0,-4,0
+2,Post,1000 mg/day,LB + AMX,1,0,-6,0
+10,Pre,1000 mg/day,LB,1,358,-5,35800000
+10,Pre,1000 mg/day,LB,1,46,-6,46000000
+10,Pre,1000 mg/day,LB,1,4,-7,40000000
+10,Pre,1000 mg/day,LB + AMX,1,0,-2,0
+10,Pre,1000 mg/day,LB + AMX,1,0,-4,0
+10,Pre,1000 mg/day,LB + AMX,1,0,-6,0
+10,Post,1000 mg/day,LB,1,220,-5,22000000
+10,Post,1000 mg/day,LB,1,13,-6,13000000
+10,Post,1000 mg/day,LB,1,2,-7,20000000
+10,Post,1000 mg/day,LB + AMX,1,0,-2,0
+10,Post,1000 mg/day,LB + AMX,1,0,-4,0
+10,Post,1000 mg/day,LB + AMX,1,0,-6,0
+2,Pre,0.1 mg/mL,LB,1,8,-7,80000000
+2,Pre,0.1 mg/mL,LB,1,1,-8,100000000
+10,Pre,0.1 mg/mL,LB,1,8,-7,80000000
+10,Pre,0.1 mg/mL,LB,1,3,-8,300000000
+10,Pre,0.1 mg/mL,LB,1,2,-9,2000000000
+2,Post,0.1 mg/mL,LB,1,256,-6,256000000
+2,Post,0.1 mg/mL,LB,1,52,-7,520000000
+2,Post,0.1 mg/mL,LB + AMX,1,1,-5,100000
+10,Post,0.1 mg/mL,LB,1,112,-6,112000000
+10,Post,0.1 mg/mL,LB,1,52,-7,520000000
+10,Post,0.1 mg/mL,LB + AMX,1,35,-5,3500000
+10,Post,0.1 mg/mL,LB + AMX,1,1,-6,1000000
+2,Pre,0.1 mg/mL,LB,2,86,-6,86000000
+2,Pre,0.1 mg/mL,LB,2,16,-7,160000000
+2,Pre,0.1 mg/mL,LB,2,1,-8,100000000
+2,Pre,0.1 mg/mL,LB + AMX,2,3,-3,3000
+2,Post,0.1 mg/mL,LB,2,23,-6,23000000
+2,Post,0.1 mg/mL,LB,2,4,-7,40000000
+2,Post,0.1 mg/mL,LB,2,1,-8,100000000
+2,Post,0.1 mg/mL,LB + AMX,2,16,-2,1600
+2,Post,0.1 mg/mL,LB + AMX,2,2,-3,2000
+10,Pre,0.1 mg/mL,LB,2,79,-6,79000000
+10,Pre,0.1 mg/mL,LB,2,8,-7,80000000
+10,Post,0.1 mg/mL,LB,2,20,-6,20000000
+10,Post,0.1 mg/mL,LB + AMX,2,68,-2,6800
+10,Post,0.1 mg/mL,LB + AMX,2,9,-3,9000
+2,Pre,0.1 mg/mL,LB + AMX,1,100,-2,10000
+10,Pre,0.1 mg/mL,LB + AMX,1,100,-2,10000
+8,Post,0.1 mg/mL,LB + AMX,1,298,-3,298000
+8,Post,0.1 mg/mL,LB,1,17,-6,17000000
+8,Post,0.1 mg/mL,LB,1,9,-7,90000000
+8,Post,0.1 mg/mL,LB,1,0,-8,0
+4,Post,0.1 mg/mL,LB,1,17,-6,17000000
+4,Post,0.1 mg/mL,LB,1,1,-7,10000000
+4,Post,0.1 mg/mL,LB + AMX,1,720,-3,720000
+4,Post,0.1 mg/mL,LB,1,0,-8,0
+4,Pre,0.1 mg/mL,LB + AMX,1,8,-2,800
+4,Pre,0.1 mg/mL,LB,1,164,-5,16400000
+4,Pre,0.1 mg/mL,LB,1,1,-7,10000000
+4,Pre,0.1 mg/mL,LB,1,0,-8,0
+8,Pre,0.1 mg/mL,LB + AMX,1,100,-2,10000
+8,Pre,0.1 mg/mL,LB,1,142,-5,14200000
+8,Pre,0.1 mg/mL,LB,1,2,-7,20000000
+8,Pre,0.1 mg/mL,LB,1,0,-8,0

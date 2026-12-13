@@ -52,13 +52,13 @@ theme_set(theme_classic() +
 ```
 
 ```{r}
-EP_fxn <- function(EP, Tau){
+EP_fxn <- function(EP, Guts){
   for(x in unique(EP$Sample)){
-    Tau$NumRes[Tau$Tau == x] <- EP$NumRes[EP$Tau == x]
-    Tau$AvgRes[Tau$Tau == x] <- EP$Avg[EP$Tau ==x]
+    Guts$NumRes[Guts$Guts == x] <- EP$NumRes[EP$Guts == x]
+    Guts$AvgRes[Guts$Guts == x] <- EP$Avg[EP$Guts ==x]
   }
   
-  return(Tau)
+  return(Guts)
 }
 ```
 
@@ -175,48 +175,67 @@ Paint$N <- Paint$Abs * Paint$X_10_9 * Paint$V
 # integrate.xy(Paint[Paint$System == "Chemostat" & Paint$RPM == 72,"Time"], Paint[Paint$System == "Chemostat" & Paint$RPM == 72,"N"], a = 0, b = 31)
 #integrate.xy(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72,"Time"], Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72,"N"], a = 0, b = 31)
 
-tot.56.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56,"N"])
-end.56.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56 & Paint$Time == 31, "N"]/tot.56.G
+tot.56.25.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56 & Paint$Temp == 25,"N"])
+end.56.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.56.25.G
 
-tot.56.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 56,"N"])
-end.56.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 56 & Paint$Time == 31, "N"]/tot.56.C
+tot.56.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 56 & Paint$Temp == 25,"N"])
+end.56.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 56 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.56.25.C
 
-tot.30.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30,"N"])
-end.30.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Time == 31, "N"]/tot.30.G
+tot.30.25.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 25,"N"])
+end.30.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.30.25.G
 
-tot.30.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 30,"N"])
-end.30.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Time == 31, "N"]/tot.30.C
+tot.30.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 25,"N"])
+end.30.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.30.25.C
 
-tot.7.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 7,"N"])
-end.7.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Time == 31, "N"]/tot.7.C
+tot.7.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 25,"N"])
+end.7.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.7.25.C
 
-tot.7.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 7,"N"])
-end.7.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7 & Paint$Time == 31, "N"]/tot.7.G
+tot.7.25.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 7 & Paint$Temp == 25,"N"])
+end.7.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.7.25.G
 
-tot.15.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 15,"N"])
-end.15.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 15 & Paint$Time == 31, "N"]/tot.15.C
+tot.15.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 15 & Paint$Temp == 25,"N"])
+end.15.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 15 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.15.25.C
 
-tot.15.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 15,"N"])
-end.15.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 15 & Paint$Time == 31, "N"]/tot.15.G
+tot.15.25.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 15 & Paint$Temp == 25,"N"])
+end.15.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 15 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.15.25.G
 
-tot.72.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 72,"N"])
-end.72.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Time == 31, "N"]/tot.72.C
+tot.72.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 25,"N"])
+end.72.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.72.25.C
 
-tot.72.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 72,"N"])
-end.72.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72 & Paint$Time == 31, "N"]/tot.72.G
+tot.72.25.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 72 & Paint$Temp == 25,"N"])
+end.72.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.72.25.G
+
+tot.30.37.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 37,"N"])
+end.30.37.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.30.37.G
+
+tot.30.37.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 37,"N"])
+end.30.37.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.30.37.C
+
+tot.7.37.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 37,"N"])
+end.7.37.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.7.37.C
+
+tot.7.37.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 7 & Paint$Temp == 37,"N"])
+end.7.37.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.7.37.G
+
+tot.72.37.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 37,"N"])
+end.72.37.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.72.37.C
+
+tot.72.37.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 72 & Paint$Temp == 37,"N"])
+end.72.37.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.72.37.G
 
 Paint <- Paint[Paint$Time != 31,]
-Paint$TotN <- c(rep(tot.56.C, 31), rep(tot.56.G, 31), rep(tot.30.C, 31), rep(tot.30.G, 31), rep(tot.7.C, 31), rep(tot.7.G, 31),rep(tot.15.C, 31), rep(tot.15.G, 31),rep(tot.72.C, 31), rep(tot.72.G, 31))
+Paint$TotN <- c(rep(tot.56.25.C, 31), rep(tot.56.25.G, 31), rep(tot.30.25.C, 31), rep(tot.30.25.G, 31), rep(tot.7.25.C, 31), rep(tot.7.25.G, 31),rep(tot.15.25.C, 31), rep(tot.15.25.G, 31),rep(tot.72.25.C, 31), rep(tot.72.25.G, 31), rep(tot.7.37.C, 31), rep(tot.7.37.G, 31), rep(tot.30.37.C, 31), rep(tot.30.37.G, 31), rep(tot.72.37.C, 31), rep(tot.72.37.G, 31))
 
 Paint$E <- Paint$N/Paint$TotN
 
 levels(Paint$RPM)
 Paint$RPM <- factor(Paint$RPM, levels = c('7', '15', '30', '56', '72'))
 Paint$V <- factor(Paint$V, levels = c('1.4', '3.1', '6.3', '12.5', '16.5'))
+Paint$Temp <-factor(Paint$Temp, levels = c('25', '37'))
 
 
 
-paint <- ggplot(data = Paint, aes(x = Time, y = E,color = V, shape = System, group = interaction(System, V)))+
+paint <- ggplot(data = subset(Paint, Paint$System == "Gut_NoVilli"), aes(x = Time, y = E,color = V, shape = System, lty = Temp, group = interaction(System, V, Temp)))+
   geom_point(cex = 3)+
   geom_line()+
   ylab("E(t)")+
@@ -229,19 +248,21 @@ paint
 ggsave("../output/Paint_RTD.jpeg", width = 7, height = 5)
 ggsave("../output/Paint_RTD.pdf")
 
-flow.end <- data.frame(matrix(ncol = 4, nrow = 10))
-colnames(flow.end) <- c("V", "RPM", "Sys", "end.p")
-flow.end$V <- c(1.4,1.4, 3.1,3.1, 6.3,6.3, 12.5,12.5, 16.5, 16.5)
-flow.end$RPM <- c('7','7', '15', '15', '30','30', '56','56', '72', '72')
-flow.end$Sys <- c(rep(c("Chemostat", "Gut - No Villi"), 5))
-flow.end$end.p <- c(end.7.C, end.7.G, end.15.C, end.15.G, end.30.C, end.30.G, end.56.C, end.56.G, end.72.C, end.72.G)
+flow.end <- data.frame(matrix(ncol = 5, nrow = 16))
+colnames(flow.end) <- c("V", "RPM", "Sys", "Temp", "end.p")
+flow.end$V <- c(1.4,1.4, 3.1,3.1, 6.3,6.3, 12.5,12.5, 16.5, 16.5, 1.4, 1.4, 6.3, 6.3, 16.5, 16.5)
+flow.end$RPM <- c('7','7', '15', '15', '30','30', '56','56', '72', '72', '7', '7', '30', '30', '72', '72')
+flow.end$Temp <- c('25', '25', '25', '25', '25', '25', '25', '25', '25', '25', '37', '37', '37', '37', '37', '37')
+flow.end$Sys <- c(rep(c("Chemostat", "Gut - No Villi"), 8))
+flow.end$end.p <- c(end.7.25.C, end.7.25.G, end.15.25.C, end.15.25.G, end.30.25.C, end.30.25.G, end.56.25.C, end.56.25.G, end.72.25.C, end.72.25.G, end.7.37.C, end.7.37.G, end.30.37.C, end.30.37.G, end.72.37.C, end.30.37.G)
 
 flow.end.gg <- ggplot(data = flow.end, aes(x = V, y = end.p, group = Sys, color = Sys))+
   geom_point(cex = 3)+
+  ylim(-0.5, 1.5)+
   geom_smooth(method = "lm")+
   stat_poly_eq(aes(label = paste(stat(rr.label), "*\" and \"*", stat(p.value.label), sep = "")),
                 label.x = "right", label.y = "top", formula = y~x, parse = TRUE, size = 4)+
-  ylab("% particles remaining in reactor \n (30 min post-pulse)")+
+  ylab("Proportion of particles remaining \n in reactor (30 min post-pulse)")+
   xlab("Flow rate (mL/min)")+
   scale_color_manual("Reactor",values=c("#BC0E4C","#354F90"))
 

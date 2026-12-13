@@ -13,14 +13,33 @@ Overview: Pilot experiment with gut model
 ```{r, results = 'hide', warning=FALSE, message=FALSE}
 rm(list=ls())
 
-package.list <- c('plyr', 'grid', 'png', 'ggplot2', 'tidyverse', 'here', 'ggpmisc', 'Hmisc', 'ggsignif', 'ggpubr', 'scales') 
-for (package in package.list) {
-  if (!require(package, character.only=T, quietly=T)) { 
-    install.packages(package)
-    library(package, character.only=T)
-  } }
+#devtools::install_github("BlakeRMills/MoMAColors")
+library('MoMAColors')
+library('dplyr')
+# library('grid')
+# library('png')
+library('ggplot2')
+# library('tidyverse')
+library('ggpmisc')
+# library('Hmisc')
+# library('ggsignif')
+library('ggpubr')
+library('scales')
+# library('devtools')
+library('car')
+library('rstatix')
+library('superb')
+library('cowplot')
+library('vegan')
+library('here')
+library(emmeans)
+library(multcomp)
+library(multcompView)
+library(rsq)
+library('permute')
 
-here()
+source("../code/mothur_tools.R")
+source("../code/Gut_functions.R")
 ```
 #Set up figure themes
 ```{r figure_setup}
@@ -36,136 +55,1120 @@ theme_set(theme_classic() +
         axis.text.y = element_text(margin = margin(r = 5)),
         axis.line.x = element_blank(),
         axis.line.y = element_blank(),
-        axis.ticks.x = element_line(size = 1),
-        axis.ticks.y = element_line(size = 1),
+        axis.ticks.x = element_line(linewidth = 1),
+        axis.ticks.y = element_line(linewidth = 1),
         axis.ticks.length = unit(.1, "in"),
-        panel.border = element_rect(color = "black", fill = NA, size = 1.5),
+        panel.border = element_rect(color = "black", fill = NA, linewidth = 1.5),
         legend.title = element_text(size = 20),
         legend.text = element_text(size = 15),
         strip.text = element_text(size = 20),
         strip.background = element_blank()
         ))
 ```
-## Read in file in .csv format with columns day, abundance, and complexity level
+
 ```{r}
-buffer <- read.table(here("data", "gut_buffer_pH.csv"), header = TRUE, sep = ",")
+getwd()
+GM_abs <- read.csv("../data/GM_pilot/GM_abundance/20240726_GM_Set4_CFU.csv")
+GM_abs <- rbind(GM_abs, read.csv("../data/GM_pilot/GM_abundance/20240809_GM_Set5_CFU.csv"))
+GM_abs <- rbind(GM_abs, read.csv("../data/GM_pilot/GM_abundance/20250205_GM_Set6_CFU.csv"))
+GM_abs <- rbind(GM_abs, read.csv("../data/GM_pilot/GM_abundance/20250205_GM_Set7_CFU.csv"))
+GM_abs <- rbind(GM_abs, read.csv("../data/GM_pilot/GM_abundance/20250205_GM_Set8_CFU.csv"))
+GM_abs <- rbind(GM_abs, read.csv("../data/GM_pilot/GM_abundance/20250221_GM_Set9_CFU.csv"))
 
-Buffer <- ggplot(subset(buffer, Buffer == "MOPS"), aes(x = log(Dilution, 10), y = pH))+
-  scale_shape_manual(name = "Inoculum", values = c(4, 19))+
-  theme(legend.position = "right", legend.text = element_text(size = 9), legend.title = element_text(size = 12))+
-  geom_point(aes(group = Inoculum, shape = Inoculum, color = Buffer))+
-  geom_point(subset(buffer, Buffer == "Potassium Phosphate"), mapping = aes (x = log(Dilution, 10), y = pH, group = Inoculum, shape = Inoculum, color = Buffer))+
-  geom_point(subset(buffer, Buffer == "MES"), mapping = aes (x = log(Dilution, 10), y = pH, group = Inoculum, shape = Inoculum, color = Buffer))+
-  geom_point(subset(buffer, Buffer == "Bis-Tris"), mapping = aes (x = log(Dilution, 10), y = pH, group = Inoculum, shape = Inoculum, color = Buffer))+
-  scale_color_manual(name = "Buffer", values = c("black", "red", "blue", "orange"), labels = c("Bis-Tris","MES","MOPS", "Potassium Phosphate"))+
-  xlab("log(buffer(M))")+
-  ylab("pH")+
-  ylim(c(4, 9))+
-  xlim(c(-12, 0))
+GM_Biofilm <- subset(GM_abs, !is.na(GM_abs$DF) & GM_abs$Gut %in% c("AB", "BB") & !(GM_abs$N %in% c("L", 0)))
 
-Buffer
+GM_FC_abs <- subset(GM_abs, !is.na(GM_abs$FC_N) & !(GM_abs$Gut %in% c("AB", "BB")) & GM_abs$Day != 0)
 
-ggsave(here("output", "Buffer_pH.pdf"), dpi = 400, width = 6, height = 4)
-ggsave(here("output", "Buffer_pH.png"), dpi = 400, width = 6, height = 4)
+GM_abs <- subset(GM_abs, !is.na(GM_abs$DF) & !(GM_abs$Gut %in% c("AB", "BB")) & !(GM_abs$N %in% c("L", 0)) & GM_abs$Day != 0)
+
+GM_abs$N <- as.numeric(GM_abs$N)
+GM_abs$DF <- as.numeric(GM_abs$DF)
+GM_abs$Day <- as.character(GM_abs$Day)
+GM_abs$N_abs <- GM_abs$N/(10^ GM_abs$DF)
+
+GM_meta <- read.csv("../data/GM_pilot/GM_Meta.csv", header = TRUE, sep = ",")
 ```
 
-## Set up functions: sem, 
+
 ```{r}
-#abundance <- read.table(here("data", "GM_pilot","20190219_0904_PilotAbundance.csv"), header = TRUE, sep = ",")
-abundance <- read.table(here("data", "GM_pilot", "20201029_1354_HLTPilotAbundance.csv"), header = TRUE, sep = ",")
-abundance$Abundance <- abundance$P1.Abs..Count - abundance$PBS
+GM_Biofilm$N <- as.numeric(GM_Biofilm$N)
+GM_Biofilm$DF <- as.numeric(GM_Biofilm$DF)
+GM_Biofilm$Day <- as.character(GM_Biofilm$Day)
+GM_Biofilm$N_abs <- GM_Biofilm$N/(10^ GM_Biofilm$DF)
 
-#oxygen <- read.table(here("data", "GM_pilot", "Oxygen_Pilot_20190926.csv"), header = TRUE, sep = ",")
-oxygen <- read.table(here("data", "GM_pilot", "Oxygen_Pilot_20201029.csv"), header = TRUE, sep = ",")
+GM_Bf_means <- data.frame("Set" = NA, "Gut" = NA, "Mean_LB" = NA, "Mean_AMX" = NA)
 
-sem <- function(x, ...){sd(x, na.rm = TRUE)/sqrt(length(na.omit(x)))}
-
-ttest <- function(reg, coefnum, val){
-  co <- coef(summary(reg))
-  tstat <- (co[coefnum,1]-val)/co[coefnum,2]
-  pstat <- 2 * pt(abs(tstat), reg$df.residual, lower.tail = FALSE)
-  return(list = c(t = tstat, df = reg$df.residual, p =  pstat))
+for(x in unique(GM_Biofilm$Set)){
+  for(g in c("AB", "BB")){
+        GM_Bf_means <- rbind(GM_Bf_means, cbind("Set" = x, "Gut" = g, "Mean_LB" = mean(subset(GM_Biofilm, GM_Biofilm$Set == x & GM_Biofilm$Gut == g & GM_Biofilm$Plate.type == "LB")$N_abs, na.rm = TRUE), "Mean_AMX" = mean(subset(GM_Biofilm, GM_Biofilm$Set == x & GM_Biofilm$Gut == g & GM_Biofilm$Plate.type == "AMX")$N_abs, na.rm = TRUE)))
+  }
 }
+
+GM_Bf_means <- GM_Bf_means[-1,]
+GM_Bf_means$Mean_AMX <- as.numeric(GM_Bf_means$Mean_AMX)
+GM_Bf_means$Mean_LB <- as.numeric(GM_Bf_means$Mean_LB)
+
+GM_Bf_means$Prop <- GM_Bf_means$Mean_AMX/GM_Bf_means$Mean_LB
+
+GM_Bf_means$ABX <- c("+", "+", "-", "-", "+", "+", "-", "-", "-", "-", "+", "+")
+
+ggplot(GM_Bf_means, aes(x = ABX, y = Prop))+
+  geom_violin()+
+  geom_jitter()
+
 ```
 
-## Clean and transform data
 ```{r}
-#Abundance data
-abundance$Log <- log10(abundance$Abundance)
-abundance$Hrs <- (abundance$Day *24)
+MD_GM_4 <- c("MD_4_D0_A"="D0-A.fcs", "MD_4_D1A_A"="D1A-A.fcs", "MD_4_D1B_A"="D1B-A.fcs", "MD_4_D2A_A"="D2A-A.fcs", "MD_4_D2B_A"="D2B-A.fcs", "MD_4_D3A_A"="D3A-A.fcs", "MD_4_D3B_A"="D3B-A.fcs", "MD_4_D4A_A"="D4A-A.fcs", "MD_4_D4B_A"="D4B-A.fcs","MD_4_D5A_A"="D5A-A.fcs", "MD_4_D5B_A"="D5B-A.fcs", "MD_4_D6A_A"="D6A-A.fcs", "MD_4_D6B_A"="D6B-A.fcs","MD_4_D7A_A"="D7A-A.fcs", "MD_4_D7B_A"="D7B-A.fcs", "MD_4_D7AB_A"="D7AB-A.fcs", "MD_4_D7BB_A"="D7BB-A.fcs")
 
-#Oxygen data
-oxygen.means <- aggregate(Concentration ~Oxygen, data = oxygen, FUN = mean) 
-oxygen.n <- aggregate(Concentration ~Oxygen, data = oxygen, FUN = length) 
-oxygen.sem <- aggregate(Concentration ~Oxygen, data = oxygen, FUN = sem) 
-oxygen.95.LL <- aggregate(Concentration ~Oxygen, data = oxygen,
-          FUN = function(x) t.test(x)$conf.int[1])
-oxygen.95.UL <- aggregate(Concentration ~Oxygen, data = oxygen,
-          FUN = function(x) t.test(x)$conf.int[2])
+for(key in names(MD_GM_4)){
+    assign(key, process(here("data", "GM_pilot", "GM_FCS", "20250203_GM_Set4", MD_GM_4[key]), "B530-H", FALSE))
+}
 
-oxygen.table <- data.frame(oxygen.means, oxygen.sem[ ,2], oxygen.n[ ,2], 
-                           oxygen.95.LL[,2], oxygen.95.UL[,2])
-colnames(oxygen.table) <- c("oxygen", "mean", "sem", "n", "95LL", "95UL")
+MD_GM_5 <- c("MD_5_D0_A"="D0-A.fcs", "MD_5_D1A_A"="D1A-A.fcs", "MD_5_D1B_A"="D1B-A.fcs", "MD_5_D2A_A"="D2A-A.fcs", "MD_5_D2B_A"="D2B-A.fcs", "MD_5_D3A_A"="D3A-A.fcs", "MD_5_D3B_A"="D3B-A.fcs", "MD_5_D4A_A"="D4A-A.fcs", "MD_5_D4B_A"="D4B-A.fcs","MD_5_D5A_A"="D5A-A.fcs", "MD_5_D5B_A"="D5B-A.fcs", "MD_5_D6A_A"="D6A-A.fcs", "MD_5_D6B_A"="D6B-A.fcs","MD_5_D7A_A"="D7A-A.fcs", "MD_5_D7B_A"="D7B-A.fcs", "MD_5_D7AB_A"="D7AB-A.fcs", "MD_5_D7BB_A"="D7BB-A.fcs")
+
+for(key in names(MD_GM_5)){
+    assign(key, process(here("data", "GM_pilot", "GM_FCS", "20250204_GM_Set5", MD_GM_5[key]), "B530-H", FALSE))
+}
+
+MD_GM_6 <- c("MD_6_D0_A"="D0-A.fcs", "MD_6_D1A_A"="D1A-A.fcs", "MD_6_D1B_A"="D1B-A.fcs", "MD_6_D2A_A"="D2A-A.fcs", "MD_6_D2B_A"="D2B-A.fcs", "MD_6_D3A_A"="D3A-A.fcs", "MD_6_D3B_A"="D3B-A.fcs", "MD_6_D4A_A"="D4A-A.fcs", "MD_6_D4B_A"="D4B-A.fcs","MD_6_D5A_A"="D5A-A.fcs", "MD_6_D5B_A"="D5B-A.fcs", "MD_6_D6A_A"="D6A-A.fcs", "MD_6_D6B_A"="D6B-A.fcs","MD_6_D7A_A"="D7A-A.fcs", "MD_6_D7B_A"="D7B-A.fcs", "MD_6_D7AB_A"="D7AB-A.fcs", "MD_6_D7BB_A"="D7BB-A.fcs")
+
+for(key in names(MD_GM_6)){
+    assign(key, process(here("data", "GM_pilot", "GM_FCS", "20250201_GM_Set6", MD_GM_6[key]), "B530-H", FALSE))
+}
+
+MD_GM_7 <- c("MD_7_D0_A"="D0-A.fcs", "MD_7_D1A_A"="D1A-A.fcs", "MD_7_D1B_A"="D1B-A.fcs", "MD_7_D2A_A"="D2A-A.fcs", "MD_7_D2B_A"="D2B-A.fcs", "MD_7_D3A_A"="D3A-A.fcs", "MD_7_D3B_A"="D3B-A.fcs", "MD_7_D4A_A"="D4A-A.fcs", "MD_7_D4B_A"="D4B-A.fcs","MD_7_D5A_A"="D5A-A.fcs", "MD_7_D5B_A"="D5B-A.fcs", "MD_7_D6A_A"="D6A-A.fcs", "MD_7_D6B_A"="D6B-A.fcs","MD_7_D7A_A"="D7A-A.fcs", "MD_7_D7B_A"="D7B-A.fcs", "MD_7_D7AB_A"="D7AB-A.fcs", "MD_7_D7BB_A"="D7BB-A.fcs")
+
+for(key in names(MD_GM_7)){
+    assign(key, process(here("data", "GM_pilot", "GM_FCS", "20250131_GM_Set7", MD_GM_7[key]), "B530-H", FALSE))
+}
+
+MD_GM_8 <- c("MD_8_D0_A"="D0-A.fcs", "MD_8_D1A_A"="D1A-A.fcs", "MD_8_D1B_A"="D1B-A.fcs", "MD_8_D2A_A"="D2A-A.fcs", "MD_8_D2B_A"="D2B-A.fcs", "MD_8_D3A_A"="D3A-A.fcs", "MD_8_D3B_A"="D3B-A.fcs", "MD_8_D4A_A"="D4A-A.fcs", "MD_8_D4B_A"="D4B-A.fcs","MD_8_D5A_A"="D5A-A.fcs", "MD_8_D5B_A"="D5B-A.fcs", "MD_8_D6A_A"="D6A-A.fcs", "MD_8_D6B_A"="D6B-A.fcs","MD_8_D7A_A"="D7A-A.fcs", "MD_8_D7B_A"="D7B-A.fcs", "MD_8_D7AB_A"="D7AB-A.fcs", "MD_8_D7BB_A"="D7BB-A.fcs")
+
+for(key in names(MD_GM_8)){
+    assign(key, process(here("data", "GM_pilot", "GM_FCS", "20250220_GM_Set8", MD_GM_8[key]), "B530-H", FALSE))
+}
+
+
+MD_GM_9 <- c("MD_9_D0_A"="D0-A.fcs", "MD_9_D1A_A"="D1A-A.fcs", "MD_9_D1B_A"="D1B-A.fcs", "MD_9_D2A_A"="D2A-A.fcs", "MD_9_D2B_A"="D2B-A.fcs", "MD_9_D3A_A"="D3A-A.fcs", "MD_9_D3B_A"="D3B-A.fcs", "MD_9_D4A_A"="D4A-A.fcs", "MD_9_D4B_A"="D4B-A.fcs","MD_9_D5A_A"="D5A-A.fcs", "MD_9_D5B_A"="D5B-A.fcs", "MD_9_D6A_A"="D6A-A.fcs", "MD_9_D6B_A"="D6B-A.fcs","MD_9_D7A_A"="D7A-A.fcs", "MD_9_D7B_A"="D7B-A.fcs", "MD_9_D7AB_A"="D7AB-A.fcs", "MD_9_D7BB_A"="D7BB-A.fcs")
+
+for(key in names(MD_GM_9)){
+    assign(key, process(here("data", "GM_pilot", "GM_FCS", "20250225_GM_Set9", MD_GM_9[key]), "B530-H", FALSE))
+}
+
+
+met_all <- list(MD_4_D0_A, MD_4_D1A_A, MD_4_D1B_A, MD_4_D2A_A, MD_4_D2B_A, MD_4_D3A_A, MD_4_D3B_A, MD_4_D4A_A, MD_4_D4B_A, MD_4_D5A_A, MD_4_D5B_A, MD_4_D6A_A, MD_4_D6B_A, MD_4_D7A_A, MD_4_D7B_A, MD_5_D0_A, MD_5_D1A_A, MD_5_D1B_A, MD_5_D2A_A, MD_5_D2B_A, MD_5_D3A_A, MD_5_D3B_A, MD_5_D4A_A, MD_5_D4B_A, MD_5_D5A_A, MD_5_D5B_A, MD_5_D6A_A, MD_5_D6B_A, MD_5_D7A_A, MD_5_D7B_A, MD_6_D0_A, MD_6_D1A_A, MD_6_D1B_A, MD_6_D2A_A, MD_6_D2B_A, MD_6_D3A_A, MD_6_D3B_A, MD_6_D4A_A, MD_6_D4B_A, MD_6_D5A_A, MD_6_D5B_A, MD_6_D6A_A, MD_6_D6B_A, MD_6_D7A_A, MD_6_D7B_A, MD_7_D0_A, MD_7_D1A_A, MD_7_D1B_A, MD_7_D2A_A, MD_7_D2B_A, MD_7_D3A_A, MD_7_D3B_A, MD_7_D4A_A, MD_7_D4B_A, MD_7_D5A_A, MD_7_D5B_A, MD_7_D6A_A, MD_7_D6B_A, MD_7_D7A_A, MD_7_D7B_A, MD_8_D0_A, MD_8_D1A_A, MD_8_D1B_A, MD_8_D2A_A, MD_8_D2B_A, MD_8_D3A_A, MD_8_D3B_A, MD_8_D4A_A, MD_8_D4B_A, MD_8_D5A_A, MD_8_D5B_A, MD_8_D6A_A, MD_8_D6B_A, MD_8_D7A_A, MD_8_D7B_A, MD_9_D0_A, MD_9_D1A_A, MD_9_D1B_A, MD_9_D2A_A, MD_9_D2B_A, MD_9_D3A_A, MD_9_D3B_A, MD_9_D4A_A, MD_9_D4B_A, MD_9_D5A_A, MD_9_D5B_A, MD_9_D6A_A, MD_9_D6B_A, MD_9_D7A_A, MD_9_D7B_A)
+
+met_B <- list(MD_4_D7AB_A, MD_4_D7BB_A, MD_5_D7AB_A, MD_5_D7BB_A, MD_6_D7AB_A, MD_6_D7BB_A, MD_7_D7AB_A, MD_7_D7BB_A, MD_8_D7AB_A, MD_8_D7BB_A, MD_9_D7AB_A, MD_9_D7BB_A)
+
+samples_all <- c("MD_4_D0_A", "MD_4_D1A_A", "MD_4_D1B_A", "MD_4_D2A_A", "MD_4_D2B_A", "MD_4_D3A_A", "MD_4_D3B_A", "MD_4_D4A_A", "MD_4_D4B_A", "MD_4_D5A_A", "MD_4_D5B_A", "MD_4_D6A_A", "MD_4_D6B_A", "MD_4_D7A_A", "MD_4_D7B_A", "MD_5_D0_A", "MD_5_D1A_A", "MD_5_D1B_A", "MD_5_D2A_A", "MD_5_D2B_A", "MD_5_D3A_A", "MD_5_D3B_A", "MD_5_D4A_A", "MD_5_D4B_A", "MD_5_D5A_A", "MD_5_D5B_A", "MD_5_D6A_A", "MD_5_D6B_A", "MD_5_D7A_A", "MD_5_D7B_A", "MD_6_D0_A", "MD_6_D1A_A", "MD_6_D1B_A", "MD_6_D2A_A", "MD_6_D2B_A", "MD_6_D3A_A", "MD_6_D3B_A", "MD_6_D4A_A", "MD_6_D4B_A", "MD_6_D5A_A", "MD_6_D5B_A", "MD_6_D6A_A", "MD_6_D6B_A", "MD_6_D7A_A", "MD_6_D7B_A", "MD_7_D0_A", "MD_7_D1A_A", "MD_7_D1B_A", "MD_7_D2A_A", "MD_7_D2B_A", "MD_7_D3A_A", "MD_7_D3B_A", "MD_7_D4A_A", "MD_7_D4B_A", "MD_7_D5A_A", "MD_7_D5B_A", "MD_7_D6A_A", "MD_7_D6B_A", "MD_7_D7A_A", "MD_7_D7B_A", "MD_8_D0_A", "MD_8_D1A_A", "MD_8_D1B_A", "MD_8_D2A_A", "MD_8_D2B_A", "MD_8_D3A_A", "MD_8_D3B_A", "MD_8_D4A_A", "MD_8_D4B_A", "MD_8_D5A_A", "MD_8_D5B_A", "MD_8_D6A_A", "MD_8_D6B_A", "MD_8_D7A_A", "MD_8_D7B_A", "MD_9_D0_A", "MD_9_D1A_A", "MD_9_D1B_A", "MD_9_D2A_A", "MD_9_D2B_A", "MD_9_D3A_A", "MD_9_D3B_A", "MD_9_D4A_A", "MD_9_D4B_A", "MD_9_D5A_A", "MD_9_D5B_A", "MD_9_D6A_A", "MD_9_D6B_A", "MD_9_D7A_A", "MD_9_D7B_A")
 ```
 
-## Plot abundance pilot data
 ```{r}
-summary(lm(abundance$Log~abundance$Hrs))
-ggplot(abundance,aes(x= Day, y= Log))+
-  geom_point(cex = 1.5)+
-  xlab("Day") +
-  ylab("Abundance (cells/ml)")+
-  scale_y_continuous(labels = label_math(expr = 10^.x, format = force), limits = c(1, 12))
+villi_h <- read.csv("../data/GM_pilot/20250706_villi_height.csv", header = TRUE)[-1,]
+villi_d <- read.csv("../data/GM_pilot/20250706_villi_diameter.csv", header = TRUE)
 
-ggsave(here("output", "HLTPilot.abundance.pdf"), dpi = 400, width = 6, height = 5)
-ggsave(here("output", "HLTPilot.abundance.png"), dpi = 400, width = 6, height = 5)
+library(lsr)
+
+mean(villi_h$Length)
+sd(villi_h$Length)/sqrt(length(villi_h$Length))
+cohensD(x = 0.5, y = villi_h$Length)
+
+
+mean(villi_d$Length)
+sd(villi_d$Length)/sqrt(length(villi_d$Length))
+cohensD(x = 0.15, y = villi_d$Length)
+
+v_h <- ggplot(villi_h, aes(x = Length, y = ..density..))+
+  geom_histogram(fill = alpha(moma.colors("OKeeffe", 6)[5], 0.5))+
+  geom_vline(xintercept = 0.5, color = alpha(moma.colors("OKeeffe", 6)[5], 1), linetype = "dashed", linewidth = 2)+
+  xlab("Villi height (mm)")+
+  ylab("Density")
+
+v_h
+
+v_d <- ggplot(villi_d, aes(x = Length, y = ..density..))+
+  geom_histogram(fill = alpha(moma.colors("OKeeffe", 6)[5], 0.5))+
+  geom_vline(xintercept = 0.15, color = alpha(moma.colors("OKeeffe", 6)[5], 1), linetype = "dashed", linewidth = 2)+
+  xlab("Villi diameter (mm)")+
+  ylab("Density")
+
+v_d
+
+ggdraw()+
+  draw_plot(v_h, x = 0, y = 0.5, width = 1, height = 0.5)+
+  draw_plot(v_d, x = 0, y = 0, width = 1, height = 0.5)+
+  draw_plot_label(label = c("(a)", "(b)"), size = 20, x = c(0,0), y = c(1,0.5))+
+  theme(plot.background = element_rect(fill="white", color = NA))
+  
+
+ggsave("../output/GM_Villi.png", width = 6, height = 8)
 ```
-#Abundance GM_Pilot
+
+
+
+#Fig. 2.
 ```{r}
-summary(lm(abundance$Log~abundance$Hrs))
-ggplot(abundance,aes(x= Hrs, y= Log, group = Gut, color = Gut))+
+Paint <- as.data.frame(read.csv("../data/Villi_Pilot/Paint_RTD.csv", header = TRUE))
+
+Paint$System <- as.factor(Paint$System)
+Paint$RPM <- as.factor(Paint$RPM)
+Paint$N <- Paint$Abs * Paint$X_10_9 * Paint$V
+
+#integrate.xy(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56,"Time"], Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Chemostat" & Paint$RPM == 56,"Time"], Paint[Paint$System == "Chemostat" & Paint$RPM == 56,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30,"Time"], Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Chemostat" & Paint$RPM == 30,"Time"], Paint[Paint$System == "Chemostat" & Paint$RPM == 30,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Chemostat" & Paint$RPM == 7,"Time"], Paint[Paint$System == "Chemostat" & Paint$RPM == 7,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7,"Time"], Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Chemostat" & Paint$RPM == 15,"Time"], Paint[Paint$System == "Chemostat" & Paint$RPM == 15,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 15,"Time"], Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 15,"N"], a = 0, b = 31)
+# integrate.xy(Paint[Paint$System == "Chemostat" & Paint$RPM == 72,"Time"], Paint[Paint$System == "Chemostat" & Paint$RPM == 72,"N"], a = 0, b = 31)
+#integrate.xy(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72,"Time"], Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72,"N"], a = 0, b = 31)
+
+tot.56.25.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56 & Paint$Temp == 25,"N"])
+end.56.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 56 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.56.25.G
+
+tot.56.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 56 & Paint$Temp == 25,"N"])
+end.56.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 56 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.56.25.C
+
+tot.30.25.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 25,"N"])
+end.30.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.30.25.G
+
+tot.30.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 25,"N"])
+end.30.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.30.25.C
+
+tot.7.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 25,"N"])
+end.7.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.7.25.C
+
+tot.7.25.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 7 & Paint$Temp == 25,"N"])
+end.7.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.7.25.G
+
+tot.15.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 15 & Paint$Temp == 25,"N"])
+end.15.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 15 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.15.25.C
+
+tot.15.25.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 15 & Paint$Temp == 25,"N"])
+end.15.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 15 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.15.25.G
+
+tot.72.25.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 25,"N"])
+end.72.25.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.72.25.C
+
+tot.72.25.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 72 & Paint$Temp == 25,"N"])
+end.72.25.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72 & Paint$Temp == 25 & Paint$Time == 31, "N"]/tot.72.25.G
+
+tot.30.37.G <- sum(Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 37,"N"])
+end.30.37.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 30 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.30.37.G
+
+tot.30.37.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 37,"N"])
+end.30.37.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 30 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.30.37.C
+
+tot.7.37.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 37,"N"])
+end.7.37.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 7 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.7.37.C
+
+tot.7.37.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 7 & Paint$Temp == 37,"N"])
+end.7.37.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 7 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.7.37.G
+
+tot.72.37.C <- sum(Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 37,"N"])
+end.72.37.C <- Paint[Paint$System == "Chemostat" & Paint$RPM == 72 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.72.37.C
+
+tot.72.37.G <- sum(Paint[Paint$System == "Gut_NoVilli"& Paint$RPM == 72 & Paint$Temp == 37,"N"])
+end.72.37.G <- Paint[Paint$System == "Gut_NoVilli" & Paint$RPM == 72 & Paint$Temp == 37 & Paint$Time == 31, "N"]/tot.72.37.G
+
+Paint <- Paint[Paint$Time != 31,]
+Paint$TotN <- c(rep(tot.56.25.C, 31), rep(tot.56.25.G, 31), rep(tot.30.25.C, 31), rep(tot.30.25.G, 31), rep(tot.7.25.C, 31), rep(tot.7.25.G, 31),rep(tot.15.25.C, 31), rep(tot.15.25.G, 31),rep(tot.72.25.C, 31), rep(tot.72.25.G, 31), rep(tot.7.37.C, 31), rep(tot.7.37.G, 31), rep(tot.30.37.C, 31), rep(tot.30.37.G, 31), rep(tot.72.37.C, 31), rep(tot.72.37.G, 31))
+
+Paint$E <- Paint$N/Paint$TotN
+
+levels(Paint$RPM)
+Paint$RPM <- factor(Paint$RPM, levels = c('7', '15', '30', '56', '72'))
+Paint$V <- factor(Paint$V, levels = c('1.4', '3.1', '6.3', '12.5', '16.5'))
+Paint$Temp <-factor(Paint$Temp, levels = c('25', '37'))
+
+
+
+paint <- ggplot(data = subset(Paint, Paint$System == "Gut_NoVilli"), aes(x = Time, y = E,color = V, shape = System, lty = Temp, group = interaction(System, V, Temp)))+
+  geom_point(cex = 3)+
   geom_line()+
-  geom_point(cex = 1.5)+
-  xlab("Time (hrs)") +
-  ylab("log(Abundance (cells/mL))")+
-  ylim(c(0, 12))
+  ylab("E(t)")+
+  xlab("Time (min")+
+  scale_color_manual("Flow rate (mL/min)",values=c("#354F90", "#BC0E4C","#FFC501", "purple", "black"))
+  
+                
+paint
 
-ggsave(here("output", "HLTPilot.abundance.pdf"), dpi = 400, width = 6, height = 5)
-ggsave(here("output", "HLTPilot.abundance.png"), dpi = 400, width = 6, height = 5)
+ggsave("../output/Paint_RTD.jpeg", width = 7, height = 5)
+ggsave("../output/Paint_RTD.pdf")
+
+flow.end <- data.frame(matrix(ncol = 5, nrow = 16))
+colnames(flow.end) <- c("V", "RPM", "Sys", "Temp", "end.p")
+flow.end$V <- c(1.4,1.4, 3.1,3.1, 6.3,6.3, 12.5,12.5, 16.5, 16.5, 1.4, 1.4, 6.3, 6.3, 16.5, 16.5)
+flow.end$RPM <- c('7','7', '15', '15', '30','30', '56','56', '72', '72', '7', '7', '30', '30', '72', '72')
+flow.end$Temp <- c('25', '25', '25', '25', '25', '25', '25', '25', '25', '25', '37', '37', '37', '37', '37', '37')
+flow.end$Sys <- c(rep(c("Chemostat", "Gut - No Villi"), 8))
+flow.end$end.p <- c(end.7.25.C, end.7.25.G, end.15.25.C, end.15.25.G, end.30.25.C, end.30.25.G, end.56.25.C, end.56.25.G, end.72.25.C, end.72.25.G, end.7.37.C, end.7.37.G, end.30.37.C, end.30.37.G, end.72.37.C, end.30.37.G)
+
+str(flow.end$Sys)
+flow.end$Sys <- factor(flow.end$Sys, levels = c("Gut - No Villi", "Chemostat"))
+
+summary(lm(data = subset(flow.end, flow.end$Sys == "Chemostat"), end.p~V))
+summary(lm(data = subset(flow.end, flow.end$Sys == "Gut - No Villi"), end.p~V))
+
+fit <- lm(data = flow.end, end.p~V+Sys+V:Sys)
+summary(fit)
+AIC(fit)
+rsq.partial(fit)
+
+Gut.int <- fit$coefficients[1]
+Gut.slp <- fit$coefficients[2]
+Chemo.int <- Gut.int + fit$coefficients[3]
+Chemo.slp <- Gut.slp + fit$coefficients[4]
+
+flow.end.gg <- ggplot(data = flow.end, aes(x = V, y = end.p, group = Sys, color = Sys))+
+  geom_smooth(method = "lm")+
+    geom_point(cex = 3)+
+  annotate("text", x = 1.5, y = 1.3, hjust = 0,label = paste("italic(R^2) ==", round(summary(fit)$r.squared, 2)), size = 4, parse = TRUE)+
+  annotate("text", x = 1.5, y = 1.23, hjust = 0, label = "italic(P)~\"< 0.0001\"", parse = TRUE, size = 4)+
+  ylab("Proportion of particles remaining \n in reactor (30 min post-pulse)")+
+  xlab("Flow rate (mL/min)")+
+  scale_y_continuous(breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1.0), limits = c(-0.1, 1.3))+
+  scale_color_manual("Reactor",labels = c("Enterostat", "Chemostat"), values=c(moma.colors("OKeeffe", 6)[5], "#008d98"))+
+#  stat_poly_eq(formula = y ~x,rr.digits = 2, p.digits = 4,aes(label = paste(..rr.label..,..p.value.label.., sep = "~~~")), method = "lm", parse = TRUE)+
+  guides(color = "none")
+
+flow.end.gg
+
+ggsave("../output/GM_Fig2.png", width = 7, height = 6)
+ggsave("../output/GM_Fig2.pdf")
 ```
 
-##Abundance summary statistics
 ```{r}
+EP <- read.csv("../data/Villi_pilot/eco.data_villi.csv", header = TRUE)
+EP_meta <- EP[,c(1:5,37:38)]
+EP <- EP[,-c(1:5,37:38)]
 
-abundance_summary <- summary(abundance$Log)
-abundance_sem <- sem(abundance$Log)
-abundance_cv <- sd(abundance$Log)/mean(abundance$Log)
+colnames(EP) <- c("2-Hydroxy.Benzoic.Acid", "4-Hydroxy.Benzoic.Acid", "alpha-Cyclodextrin", "alpha-D-Lactose", "alpha-Ketobutyric.Acid", "beta-Methyl-D-Glucoside", "D-Cellobiose", "D-Galactonic.Acid.gamma-Lactone", "D-Galacturonic.Acid","D-Glucosaminic.Acid", "D-Malic.Acid", "D-Mannitol", "D-Xylose", "D,L-alpha-Glycerol.Phosphate","gamma-Hydroxybutyric.Acid", "Glucose-1-Phosphate", "Glycogen", "Glycyl-L-Glutamic.Acid", "i-Erythritol","Itaconic.Acid","L-Arginine", "L-Asparagine","L-Phenylalanine", "L-Serine", "L-Threonine","N-Acetyl-D-Glucosamine", "Phenylethylamine", "Putrescine", "Pyruvic.Acid.Methyl.Ester", "Tween.40", "Tween.80")
+
+EP.db <- vegdist(EP, method = "bray")
+EP.db
+
+EP.pcoa <- cmdscale(EP.db, eig = TRUE, k = 3)
+explainvar1 <- round(EP.pcoa$eig[1] / sum(EP.pcoa$eig), 3) *100
+explainvar2 <- round(EP.pcoa$eig[2] / sum(EP.pcoa$eig), 3) *100
+explainvar3 <- round(EP.pcoa$eig[3] / sum(EP.pcoa$eig), 3) *100
+sum.eig <- sum(explainvar3, explainvar2, explainvar1)
+
+EP.plot <- as.data.frame(EP.pcoa$points)
+EP.plot <- cbind(EP.plot, EP_meta)
+
+library(BiodiversityR)
+EP.pcoa <- add.spec.scores(EP.pcoa, EP, method = "pcoa.scores")
+spe.corr <- add.spec.scores(EP.pcoa, EP, method = "cor.scores")$cproj
+corrcut <- 0.7
+imp.spp <- spe.corr[abs(spe.corr[,1]) >= corrcut | abs(spe.corr[,2]) >= corrcut,]
+cproj <- as.data.frame(imp.spp)
+
+EP_PCoA <- ggplot()+
+  geom_point(data = EP.plot, aes(x = V1, y = V2, color = interaction(Int, Villi)), cex = 3)+
+#  geom_text(data = cproj, aes(x = Dim1, y = Dim2, label = rownames(cproj)))+
+  xlab(paste("PCoA 1 (", explainvar1, "%)", sep = ""))+
+  ylab(paste("PCoA 2 (", explainvar2, "%)", sep = ""))
+#  scale_color_manual(name = "Treatment", values = c(moma.colors("Ohchi", 5)[5], moma.colors("Ohchi", 5)[2]), labels = c("Control", "Antibiotics"))
+
+EP_PCoA
 
 ```
 
-## Plot oxygen pilot data
 ```{r}
-oind<-order(as.numeric(by(oxygen$Concentration, oxygen$Oxygen,median,na.rm=T)), decreasing = T)
-oxygen$Oxygen<-ordered(oxygen$Oxygen,levels=levels(oxygen$Oxygen)[oind])
-t.test(oxygen[which(oxygen$Oxygen == "Gut"),"Concentration"], oxygen[which(oxygen$Oxygen == "Media"),"Concentration"])
+FP7_MIC <- read.csv("../data/ABX/FP7B_OD600.csv", header = TRUE)
 
-ggplot(oxygen, aes(x = Oxygen, y = Concentration))+
-  geom_jitter(width = 0.2, height = 0.1, size=2,alpha=0.6, color = "grey")+
-  ylab("Dissolved oxygen (mg/L)")+
-  xlab("")+
-  scale_x_discrete(labels=c("Media" = "Feed", "Gut" = "Reactor"))+
-  scale_y_continuous(limits = c(-0.1, 8))+
-  stat_summary(fun.data="mean_se", fun.args = list(mult=1), 
-                geom="errorbar", width=0.3, color = "black")+
-  stat_summary(fun.data="mean_se", fun.args = list(mult=2),
-                geom = "point", color = "black", pch = 1, size = 4)+
-  geom_signif(comparisons=list(c("Media", "Gut")), annotations="*",
-              y_position= 8, tip_length = 0, vjust=0.4)+
-  annotate("text", x = 2.3, y = 8, label = "p = 0.025", cex = 2)
+unique(FP7_MIC$AMX)
 
-ggsave(here("output", "HLTPilot_oxygen.pdf"))
-ggsave(here("output", "HLTPilot_oxygen.png"), height = 4, width =3)
+
+FP7_MIC$logAMX <- log(FP7_MIC$AMX + 1, 10)
+
+library(segmented)
+my.lm <- lm(OD600 ~ logAMX, data = FP7_MIC)
+summary(my.lm)
+my.seg <- segmented(my.lm, psi = list(logAMX = c(0.95)))
+summary(my.seg)
+my.seg$psi
+slope(my.seg)
+my.fitted <- fitted(my.seg)
+FP7_MIC$fitted <- my.fitted
+
+10^(my.seg$psi)
+
+MIC <- ggplot(data = FP7_MIC)+
+  geom_line(aes(x = log(AMX + 1, 10), y = fitted), color = moma.colors("OKeeffe", 6)[4], linewidth = 2)+
+  geom_point(aes(x = log(AMX + 1,10), y = OD600))+
+  ylab(parse(text = "Biomass~(OD[600])"))+
+  xlab(expression(paste("Amoxicillin (", mu, "g/mL)")))+
+  scale_x_continuous(breaks = c(0,1,2,3), labels = c(0, 10, 100, 1000))
+
+MIC
+
+ggsave("../output/AMX_MIC.pdf")
+ggsave("../output/AMX_MIC.png", width = 6, height = 4)
 ```
+
+# Fig. 3
+```{r}
+GM_Oxygen <- read.csv("../data/GM_pilot/2024_GM_Oxygen.csv", header = TRUE, sep = ",")
+
+leveneTest(Oxygen ~ Gut, data = subset(GM_Oxygen, !(GM_Oxygen$Gut %in% c("Ctrl", "GM"))))
+t.test(Oxygen ~ Gut.1, data = subset(GM_Oxygen, !(GM_Oxygen$Gut.1 %in% c("Media Input"))), variance = FALSE)
+aov(Oxygen ~ Gut.1)
+
+length(subset(GM_Oxygen, !(GM_Oxygen$Gut.1 %in% c("Media Input"))))
+
+res.aov <- aov(Oxygen ~ Gut.1 * Day, data = subset(GM_Oxygen, !(GM_Oxygen$Gut.1 %in% c("Media Input"))))
+summary(res.aov)
+
+summary(aov(Oxygen ~ Gut.1, data = subset(GM_Oxygen, !(GM_Oxygen$Gut.1 %in% c("Media Input")))))
+
+GM24_Oxygen <- ggplot(data = subset(GM_Oxygen, GM_Oxygen$Gut.1 != "Media Input"), aes(y = Oxygen, x = Gut.1))+
+  geom_boxplot(cex = 0.75, color = moma.colors("OKeeffe", 6)[5])+
+  geom_jitter(color = alpha("black", 0.25))+
+  ylab(expression(paste("O"[2], " (mg/L)")))+
+  scale_x_discrete(label = c("Media Input", "Gut Outflow"))+
+  theme(axis.title.x = element_blank())+
+  ylim(c(0, 11.5))+
+#  showSignificance(c(1,2), 10.75, -0.25, "***")+
+  annotate("text", x = 2.05, y = 11.3, hjust = 0, label = "italic(P)~\"< 0.0001\"", parse = TRUE, size = 4)
+  
+
+GM24_Oxygen
+
+ggsave(here::here("output", "GM_Fig3.pdf"))
+ggsave(here::here("output", "GM_Fig3.png"), width = 5, height = 5.5)
 ```
 
+## Empty experimental set-up
+```{r}
+GM_abs$Day <- as.numeric(GM_abs$Day)
+
+ggplot(GM_abs, aes(x = Day, y= log(N_abs, 10)))+
+  geom_point()+
+  annotate("rect", xmin = 4.05, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("OKeeffe")[4], alpha=.15)+
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(), axis.title.y = element_blank())+
+  scale_x_continuous(breaks = c(1,2,3,4,5,6,7), limits = c(0.85, 7.15))+
+  scale_y_continuous(breaks = c(0,1), limits = c(-1,1))
+```
+
+# Fig. 4
+```{r}
+GM_abs$log_N_abs <- log(GM_abs$N_abs, 10)
+GM_abs$Day <- as.factor(GM_abs$Day)
+
+subset(GM_abs, GM_abs$Plate.type == "AMX" & GM_abs$Day != 1) %>%
+  group_by(Day) %>%
+  shapiro_test(log_N_abs)
+#  identify_outliers(log_N_abs)
+
+subset(GM_abs, GM_abs$Plate.type == "LB" & !(GM_abs$Day %in% c(0,1,2))) %>%
+  group_by(Day) %>%
+  shapiro_test(log_N_abs)
+#  identify_outliers(log_N_abs)
+
+
+GM_abs$id <- paste(GM_abs$Gut, GM_abs$Set, sep = "_")
+# GM_means <- data.frame("Plate" = NA, "Day" = NA, "ID" = NA, "Mean" = NA)
+# 
+# for(x in unique(GM_abs$id)){
+#   for(d in 1:7){
+#     for(plate in c("AMX", "LB")){
+#       GM_means <- rbind(GM_means, cbind("Plate" = plate, "Day" = d, "ID" = x, "Mean" = mean(subset(GM_abs, GM_abs$Plate.type == plate & GM_abs$id == x & GM_abs$Day == d)$log_N_abs, na.rm = TRUE)))
+#     }
+#   }
+# }
+# 
+# GM_means <- GM_means[-1,]
+# 
+# GM_means$ABX <- c(rep("A", 28), rep("N", 28), rep("A", 28), rep("N", 28), rep("N", 28), rep("A",28))
+# 
+# GM_means$Mean <- as.numeric(GM_means$Mean)
+# 
+# GM_means_noNA <- subset(GM_means, GM_means$Plate == "AMX" & !(is.na(GM_means$Mean)))
+# 
+# GM_means$Day <- as.numeric(GM_means$Day)
+# 
+# ggqqplot(subset(GM_means, GM_means$Plate == "AMX"& !(GM_means$Day %in% c(1, 2, 5)) & !(GM_means$ID %in% c("8_A", "8_B","9_A", "9_B"))), "Mean", ggtheme = theme_bw()) +facet_grid(Day ~ ABX, labeller = "label_both")
+# 
+# GM_means$Day <- as.factor(GM_means$Day)
+# GM_means$ABX <- as.factor(GM_means$ABX)
+# GM_means$ID <- as.factor(GM_means$ID)
+
+GM_abs$Day <- as.factor(GM_abs$Day)
+GM_abs$Day <- as.numeric(GM_abs$Day)
+GM_abs$pre <- factor(ifelse(GM_abs$Day < 5, "Pre-Treatment", "Post-Treatment"), levels = c("Pre-Treatment", "Post-Treatment"))
+GM_abs$ABX <- factor(ifelse(GM_abs$ABX == "+", "+ Antibiotics", "Control"), levels = c("Control", "+ Antibiotics"))
+
+
+GM_means$Day <- as.numeric(GM_means$Day)
+
+library(nlme)
+model <- lme(log_N_abs ~ Day * ABX, 
+             random = ~1 | id, 
+             data = subset(GM_abs, Plate.type == "LB"), 
+             na.action = na.exclude)
+anova(model)
+
+library(emmeans)
+emm <- emmeans(model, ~ Day)
+pairs(emmeans(model, ~ Day))
+cld(emm)
+
+
+model <- lme(log_N_abs ~ pre * ABX, 
+             random = ~1 | id, 
+             data = subset(GM_abs, Plate.type == "AMX"), 
+             na.action = na.exclude)
+anova(model)
+
+emm <- emmeans(model, ~ pre * ABX)
+pairs(emmeans(model, ~ pre * ABX))
+cld(emm)
+
+
+library(ggh4x)
+
+ABX_BACI <- ggplot(data = subset(GM_abs, GM_abs$Plate.type == "AMX"), aes(y = log_N_abs, x = interaction( ABX,pre)))+
+  annotate("rect", xmin = 2.5, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("OKeeffe",6)[4], alpha=.15)+
+  geom_boxplot(cex = 0.75, aes(color = interaction(ABX, pre)), fill = NA)+
+  geom_jitter(color = alpha("black", 0.25))+
+  scale_color_manual(values = c(moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4], moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4]))+
+  scale_fill_manual(values = c("white",  alpha(moma.colors("OKeeffe", 6)[4],0.075)))+
+  scale_y_continuous(labels = label_math(expr = 10^.x, format = force), limits = c(1, 6.5))+
+  ylab(expression(paste("Resistant abundance (cells/mL)")))+
+  scale_x_discrete(guide = "axis_nested")+
+  guides(color = "none")+
+  showSignificance(c(1,4), 6, -0.2, "***")+
+  showSignificance(c(2,4), 5.5, -0.2, "***")+
+  showSignificance(c(3,4), 5, -0.2, "***")+
+  theme(axis.title.x = element_blank())
+
+
+ABX_BACI
+
+summary(res.aov)
+emm <- emmeans(res.aov, ~ ABX:pre)
+cld <- multcomp::cld(emm)
+pairs(emmeans(res.aov, ~ ABX:pre))
+cld
+cld_abx <- c("a", "abc", "ab", "ab", "b", "b", "ab", "c", "ab", "cd", "ab", "d")
+cld_lb <- c("a", "ab", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b")
+pairs(emm)
+
+```
+
+```{r}
+GM_FC_abs$log_N_abs <- log(GM_FC_abs$FC_N, 10)
+GM_FC_abs$Day <- as.factor(GM_FC_abs$Day)
+
+subset(GM_abs, GM_abs$Plate.type == "AMX" & GM_abs$Day != 1) %>%
+  group_by(Day) %>%
+  shapiro_test(log_N_abs)
+#  identify_outliers(log_N_abs)
+
+subset(GM_FC_abs, GM_FC_abs$Plate.type == "LB" & !(GM_FC_abs$Day %in% c(0,1,2))) %>%
+  group_by(Day) %>%
+  shapiro_test(log_N_abs)
+#  identify_outliers(log_N_abs)
+
+
+GM_FC_abs$id <- paste(GM_FC_abs$Gut, GM_FC_abs$Set, sep = "_")
+# GM_means <- data.frame("Plate" = NA, "Day" = NA, "ID" = NA, "Mean" = NA)
+# 
+# for(x in unique(GM_abs$id)){
+#   for(d in 1:7){
+#     for(plate in c("AMX", "LB")){
+#       GM_means <- rbind(GM_means, cbind("Plate" = plate, "Day" = d, "ID" = x, "Mean" = mean(subset(GM_abs, GM_abs$Plate.type == plate & GM_abs$id == x & GM_abs$Day == d)$log_N_abs, na.rm = TRUE)))
+#     }
+#   }
+# }
+# 
+# GM_means <- GM_means[-1,]
+# 
+# GM_means$ABX <- c(rep("A", 28), rep("N", 28), rep("A", 28), rep("N", 28), rep("N", 28), rep("A",28))
+# 
+# GM_means$Mean <- as.numeric(GM_means$Mean)
+# 
+# GM_means_noNA <- subset(GM_means, GM_means$Plate == "AMX" & !(is.na(GM_means$Mean)))
+# 
+# GM_means$Day <- as.numeric(GM_means$Day)
+# 
+# ggqqplot(subset(GM_means, GM_means$Plate == "AMX"& !(GM_means$Day %in% c(1, 2, 5)) & !(GM_means$ID %in% c("8_A", "8_B","9_A", "9_B"))), "Mean", ggtheme = theme_bw()) +facet_grid(Day ~ ABX, labeller = "label_both")
+# 
+# GM_means$Day <- as.factor(GM_means$Day)
+# GM_means$ABX <- as.factor(GM_means$ABX)
+# GM_means$ID <- as.factor(GM_means$ID)
+
+GM_FC_abs$Day <- as.factor(GM_FC_abs$Day)
+GM_FC_abs$Day <- as.numeric(GM_FC_abs$Day)
+GM_FC_abs$pre <- factor(ifelse(GM_FC_abs$Day < 5, "Pre-Treatment", "Post-Treatment"), levels = c("Pre-Treatment", "Post-Treatment"))
+GM_FC_abs$ABX <- factor(ifelse(GM_FC_abs$ABX == "+", "+ Antibiotics", "Control"), levels = c("Control", "+ Antibiotics"))
+
+
+GM_means$Day <- as.numeric(GM_means$Day)
+
+library(nlme)
+model <- lme(log_N_abs ~ Day * ABX, 
+             random = ~1 | id, 
+             data = subset(GM_FC_abs, Plate.type == "LB"), 
+             na.action = na.exclude)
+anova(model)
+
+library(emmeans)
+emm <- emmeans(model, ~ Day)
+pairs(emmeans(model, ~ Day))
+cld(emm)
+
+
+model <- lme(log_N_abs ~ pre * ABX, 
+             random = ~1 | id, 
+             data = subset(GM_abs, Plate.type == "AMX"), 
+             na.action = na.exclude)
+anova(model)
+
+emm <- emmeans(model, ~ pre * ABX)
+pairs(emmeans(model, ~ pre * ABX))
+cld(emm)
+
+
+library(ggh4x)
+library(legendry)
+
+ABX_BACI <- ggplot(data = subset(GM_FC_abs, GM_FC_abs$Plate.type == "AMX"), aes(y = log_N_abs, x = interaction( ABX,pre)))+
+  annotate("rect", xmin = 2.5, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("OKeeffe",6)[4], alpha=.15)+
+  geom_boxplot(cex = 0.75, aes(color = interaction(ABX, pre)), fill = NA)+
+  geom_jitter(color = alpha("black", 0.25))+
+  scale_color_manual(values = c(moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4], moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4]))+
+  scale_fill_manual(values = c("white",  alpha(moma.colors("OKeeffe", 6)[4],0.075)))+
+  scale_y_continuous(labels = label_math(expr = 10^.x, format = force), limits = c(1, 6.5))+
+  ylab(expression(paste("Resistant abundance (cells/mL)")))+
+#  scale_x_discrete(guide = "axis_nested")+
+  guides(color = "none")+
+  showSignificance(c(1,4), 6, -0.2, "***")+
+  showSignificance(c(2,4), 5.5, -0.2, "***")+
+  showSignificance(c(3,4), 5, -0.2, "***")+
+  theme(axis.title.x = element_blank())
+
+
+ABX_BACI
+
+summary(res.aov)
+emm <- emmeans(res.aov, ~ ABX:pre)
+cld <- multcomp::cld(emm)
+pairs(emmeans(res.aov, ~ ABX:pre))
+cld
+cld_abx <- c("a", "abc", "ab", "ab", "b", "b", "ab", "c", "ab", "cd", "ab", "d")
+cld_lb <- c("a", "ab", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b")
+pairs(emm)
+
+GM_N <- ggplot(subset(GM_FC_abs, GM_FC_abs$Plate.type == "LB"), aes(x = interaction(Day,pre), y = log(FC_N, 10), color =ABX, group = ABX))+
+  annotate("rect", xmin = 4.05, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("OKeeffe", 6)[4], alpha=.15)+
+  geom_smooth(method = "loess")+
+  geom_point(cex = 1.25)+
+  scale_y_continuous(labels = label_math(expr = 10^.x, format = force), limits = c(0,8.5))+
+#  scale_x_continuous(breaks = c(1,2,3,4,5,6,7), limits = c(0.85, 7.15))+
+  ylab("Abundance (cells/mL)")+
+  xlab("Day")+
+  annotate(geom = "text", x = 4.5, y = 1.35, hjust = 0, label = "Antibiotic treated", color = moma.colors("OKeeffe", 6)[4])+
+  geom_point(aes(x = 4.35, y = 1.3), color = moma.colors("OKeeffe", 6)[4], shape = 15, cex = 3)+
+  annotate(geom = "text", x = 4.5, y = 0.8, hjust = 0, label = "Control", color = moma.colors("OKeeffe", 6)[5])+
+  geom_point(aes(x = 4.35, y = 0.75), color = moma.colors("OKeeffe", 6)[5], shape = 15, cex = 3)+
+  scale_x_discrete(guide = "axis_nested")+
+#  geom_text(data = subset(N_cld, N_cld$Plate == "LB"), aes(x = x, y = y, label = label, color = ABX), show.legend = FALSE)+
+  scale_color_manual(name = "Treatment", values = c(moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4]), labels = c("Control", "Antibiotics"))+
+  guides(color = "none")+
+  theme(legend.position = "top", legend.text = element_text(size = 10), legend.title = element_text(size = 14))
+
+GM_N
+
+ggsave("../output/GM_Abundance_FC.pdf")
+ggsave("../output/GM_Abundance_FC.png", width = 7, height = 5)
+
+```
+
+
+```{r}
+N_cld <- data.frame("Plate" = c(rep("LB", 14), rep("AMX", 12)), "ABX" = rep(c("Control", "Antibiotics"), 13), "x" = c(0.85, 1.15, rep(c(1.85, 2.15, 2.85, 3.15, 3.85, 4.15, 4.85, 5.15, 5.85, 6.15, 6.85, 7.15), 2)), "y" = c(rep(c(8.5), 14), rep(6, 12)), "label" = c("a", "ab", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "a", "abc", "ab", "ab", "b", "b", "ab", "c", "ab", "cd", "ab", "d"))
+
+
+GM_abs$Day <- as.numeric(GM_abs$Day)
+levels(GM_abs$ABX)
+GM_abs$Day <- as.factor(GM_abs$Day)
+
+GM_N <- ggplot(subset(GM_abs, GM_abs$Plate.type == "LB"), aes(x = interaction(Day,pre), y = log(N_abs, 10), color =ABX, group = ABX))+
+  annotate("rect", xmin = 4.05, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("OKeeffe", 6)[4], alpha=.15)+
+  geom_smooth(method = "loess")+
+  geom_point(cex = 1.25)+
+  scale_y_continuous(labels = label_math(expr = 10^.x, format = force), limits = c(0,8.5))+
+#  scale_x_continuous(breaks = c(1,2,3,4,5,6,7), limits = c(0.85, 7.15))+
+  ylab("Abundance (cells/mL)")+
+  xlab("Day")+
+  annotate(geom = "text", x = 4.5, y = 1.35, hjust = 0, label = "Antibiotic treated", color = moma.colors("OKeeffe", 6)[4])+
+  geom_point(aes(x = 4.35, y = 1.3), color = moma.colors("OKeeffe", 6)[4], shape = 15, cex = 3)+
+  annotate(geom = "text", x = 4.5, y = 0.8, hjust = 0, label = "Control", color = moma.colors("OKeeffe", 6)[5])+
+  geom_point(aes(x = 4.35, y = 0.75), color = moma.colors("OKeeffe", 6)[5], shape = 15, cex = 3)+
+  scale_x_discrete(guide = "axis_nested")+
+#  geom_text(data = subset(N_cld, N_cld$Plate == "LB"), aes(x = x, y = y, label = label, color = ABX), show.legend = FALSE)+
+  scale_color_manual(name = "Treatment", values = c(moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4]), labels = c("Control", "Antibiotics"))+
+  guides(color = "none")+
+  theme(legend.position = "top", legend.text = element_text(size = 10), legend.title = element_text(size = 14))
+
+GM_N
+
+ggsave("../output/GM_Abundance.pdf")
+ggsave("../output/GM_Abundance.png", width = 7, height = 5)
+
+GM_abs$Day <- as.numeric(GM_abs$Day)
+library(EnvStats)
+cv(subset(GM_abs, GM_abs$Plate.type == "LB" & GM_abs$Day > 1)$N_abs, na.rm = TRUE)
+cv(subset(GM_abs, GM_abs$Plate.type == "AMX" & GM_abs$Day > 1)$N_abs, na.rm = TRUE)
+
+ggdraw()+
+  draw_plot(GM_N, x = 0, y = 0.45, width = 1, height = 0.55)+
+  draw_plot(ABX_BACI, x = 0, y = 0, width = 1, height = 0.45)+
+  draw_plot_label(label = c("(a)", "(b)"), size = 20, x = c(0, 0), y = c(1, 0.5))+
+  theme(plot.background = element_rect(fill="white", color = NA))
+
+ggsave("../output/GM_Fig4.pdf")
+ggsave("../output/GM_Fig4.png", width = 6, height = 8)
+
+GM_N_ABX <- ggplot(subset(GM_abs, GM_abs$Plate.type == "AMX"), aes(x = Day, y = log(N_abs, 10), color = ABX, group = ABX))+
+  annotate("rect", xmin = 4.05, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("Sidhu", 7)[3], alpha=.15)+
+#  geom_rect(aes(xmin = 4.05, xmax = 7.05, ymin = 1, ymax = 6), color = "grey", alpha = 0.2)+
+  geom_smooth(method = "loess")+
+  geom_point(cex = 1.25)+
+  scale_y_continuous(labels = label_math(expr = 10^.x, format = force))+
+  scale_x_continuous(breaks = c(1,2,3,4,5,6,7), limits = c(0.85, 7.15))+
+  ylab("Resistant abundance (cells/mL)")+
+  xlab("Day")+
+#  geom_vline(xintercept = 4, color = alpha("black", 0.25), lty = "dashed", cex = 2)+
+#  geom_rect(aes(xmin = 3.25, xmax = 4.75, ymin = 5, ymax = 5.75), fill = "white", color = "white")+
+  annotate(geom = "text", x = 5.5, y = 1.3, label = "Antibiotic treatment", color = moma.colors("Rattner", 8)[6])+
+  geom_text(data = subset(N_cld, N_cld$Plate == "AMX"), aes(x = x, y = y, label = label, color = ABX), show.legend = FALSE)+
+  scale_color_manual(name = "Treatment", values = c(moma.colors("Rattner", 8)[4], moma.colors("Rattner", 8)[6]), labels = c("No antibiotics", "Antibiotics"))+
+  theme(legend.position = "bottom", legend.text = element_text(size = 10), legend.title = element_text(size = 14))
+
+GM_N_ABX
+
+ggsave("../output/GM_ABX_Abundance.pdf")
+ggsave("../output/GM_ABX_Abundance.png", width = 7, height = 5)
+```
+
+
+
+```{r}
+#Import Shared Files - OTUs and ASVs
+OTUs <- read.otu(shared = "../data/mothur/GM.final.shared", cutoff = "0.03")
+
+ASVs <- read.csv("../dada2/Gut_ASV.csv", sep = ",")
+rownames(ASVs) <- rownames(OTUs)
+ASVs <- ASVs[,-1]
+
+
+#Import Taxonomy
+OTUs.tax <- read.tax(taxonomy = "../data/mothur/GM.final.taxonomy", format = "rdp")
+ASVs.tax <- read.csv("../dada2/Gut_ASV_taxa.csv", sep = ",")
+
+mean(rowSums(OTUs))
+
+(mean(subset(GM_abs, GM_abs$Plate.type == "AMX")$N_abs, na.rm = TRUE)/mean(subset(GM_abs, GM_abs$Plate.type == "LB")$N_abs, na.rm = TRUE)) * mean(rowSums(OTUs))
+
+
+#Remove samples with fewer than 10000 reads
+coverage <- rowSums(OTUs)
+cutoff <- 1000
+lows <- which(coverage < cutoff)
+if (length(lows) > 0){
+  OTUs <- OTUs[-which(coverage < cutoff),]
+}
+
+OTUs.r <- OTUs
+
+#Remove OTUs with less thatn 2 reads across all samples
+#OTUs <- OTUs[,which(colSums(OTUs) > 2)]
+
+#Generate rarefacation plot
+otu.min <- min(rowSums(OTUs))
+
+#rarefy OTUs and ASVs to the sample with the lowest number of reads then remove OTUs with 0 reads after rarefaction
+set.seed(47405)
+OTUs.r <- rrarefy(OTUs, otu.min)
+OTUs.r <- OTUs.r[,-which(colSums(OTUs.r) == 0)]
+rm(OTUs)
+
+(mean(subset(GM_abs, GM_abs$Plate.type == "AMX")$N_abs, na.rm = TRUE)/mean(subset(GM_abs, GM_abs$Plate.type == "LB")$N_abs, na.rm = TRUE)) * mean(rowSums(OTUs.r))
+
+(mean(subset(GM_abs, GM_abs$Plate.type == "AMX")$N_abs, na.rm = TRUE)/mean(subset(GM_abs, GM_abs$Plate.type == "LB")$N_abs, na.rm = TRUE))
+
+
+
+S <- as.data.frame(cbind(row.names(OTUs.r), unname(S.cal(OTUs.r))))
+ASV_S <- as.data.frame(cbind(row.names(ASVs), unname(S.cal(ASVs))))
+GM_meta <- S.fxn(S, GM_meta)
+GM_meta <- ASV_S.fxn(ASV_S, GM_meta)
+GM_meta$S.obs <- as.numeric(GM_meta$S.obs)
+GM_meta$ASV_S.obs <- as.numeric(GM_meta$ASV_S.obs)
+
+#Generate OTU tables with p/a, relative abundance
+OTUs.r.REL <-decostand(OTUs.r, method = "total")
+OTUs.r.PA <- decostand(OTUs.r, method = "pa")
+
+ASVs.REL <- decostand(ASVs, method = "total")
+ASVs.PA <- decostand(ASVs, method = "pa")
+
+rownames(GM_meta) <- GM_meta$ID
+
+#CC.db <- designdist(OTUs.r.PA, method = "(A+B-2*J)/(A+B-J)", terms = c("binary"))
+
+CC.db <- vegdist(OTUs.r.PA, method = "jaccard", upper = TRUE, diag = TRUE)
+CC.db <- vegdist(OTUs.r.REL[,-1], method = "bray", upper = TRUE, diag = TRUE)
+CC.db
+
+CC.pcoa <- cmdscale(CC.db, eig = TRUE, k = 3)
+explainvar1 <- round(CC.pcoa$eig[1] / sum(CC.pcoa$eig), 3) *100
+explainvar2 <- round(CC.pcoa$eig[2] / sum(CC.pcoa$eig), 3) *100
+explainvar3 <- round(CC.pcoa$eig[3] / sum(CC.pcoa$eig), 3) *100
+sum.eig <- sum(explainvar3, explainvar2, explainvar1)
+
+CC.plot <- as.data.frame(CC.pcoa$points)
+CC.plot <- cbind(CC.plot, GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),])
+```
+
+#ASVs
+```{r}
+CC.db <- vegdist(ASVs.PA, method = "jaccard", upper = TRUE, diag = TRUE)
+CC.db <- vegdist(ASVs.REL[,-1], method = "bray", upper = TRUE, diag = TRUE)
+CC.db
+
+CC.pcoa <- cmdscale(CC.db, eig = TRUE, k = 3)
+explainvar1 <- round(CC.pcoa$eig[1] / sum(CC.pcoa$eig), 3) *100
+explainvar2 <- round(CC.pcoa$eig[2] / sum(CC.pcoa$eig), 3) *100
+explainvar3 <- round(CC.pcoa$eig[3] / sum(CC.pcoa$eig), 3) *100
+sum.eig <- sum(explainvar3, explainvar2, explainvar1)
+
+CC.plot <- as.data.frame(CC.pcoa$points)
+CC.plot <- cbind(CC.plot, GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),])
+```
+
+```{r}
+amxi <- read.csv("../data/ABX/AMXI_IdentityMatrix.csv", header = TRUE)
+amxi <- amxi[-1,-c(3,25)]
+rownames(amxi) <- amxi[,1]
+
+amxi.sp <- amxi[,2]
+amxi <- amxi[,-c(1,2)]
+amxi.dist <- as.matrix(amxi)
+amxi.dist
+png("../output/amxi_heat.png")
+heatmap(amxi.dist, symm = TRUE)
+dev.off()
+```
+
+```{r}
+#install.packages("ggforce")
+library(ggforce)
+CC.plot$Day <- as.numeric(CC.plot$Day)
+CC.plot$Set <- as.factor(CC.plot$Set)
+CC.plot$post <- (CC.plot$Day > 4) *1
+CC.plot$post <- CC.plot$post + (CC.plot$Day > 0) *1
+CC.plot$post <- as.character(CC.plot$post)
+
+library(BiodiversityR)
+CC.pcoa <- add.spec.scores(CC.pcoa,OTUs.r.PA, method = "pcoa.scores")
+spe.corr <- add.spec.scores(CC.pcoa,OTUs.r.PA, method = "cor.scores")$cproj
+corrcut <- 0.7
+imp.spp <- spe.corr[abs(spe.corr[,1]) >= corrcut | abs(spe.corr[,2]) >= corrcut,]
+cproj <- as.data.frame(imp.spp)
+
+CC.plot$ID <- paste(CC.plot$Gut, CC.plot$Set, sep = "_")
+
+test <- betadisper(CC.db, CC.plot$post)
+anova(test)
+
+perm_scheme <- how(blocks = CC.plot$ID, within = Within("series"), nperm = 999)
+test <- adonis2(CC.db ~ ABX, data = CC.plot, permutations = perm_scheme, by = "terms")
+print(test)
+
+
+CommComp_PCoA <- ggplot()+
+  geom_point(data = subset(CC.plot), aes(x = V1, y = V2, color = ABX, shape = post), cex = 3)+
+  geom_path(data = subset(CC.plot), aes(x = V1, y = V2, group = interaction(Set, Gut)), alpha = 0.3)+
+#  geom_text(data = cproj, aes(x = Dim1, y = Dim2, label = rownames(cproj)))+
+  geom_mark_ellipse(data = subset(CC.plot), aes(x = V1, y = V2, color = ABX))+
+#  geom_point(cex = 3, aes(shape = Set))+
+  xlab(paste("PCoA 1 (", explainvar1, "%)", sep = ""))+
+  ylab(paste("PCoA 2 (", explainvar2, "%)", sep = ""))+
+  scale_color_manual(name = "Treatment", values = c(moma.colors("OKeeffe", 6)[5], moma.colors("OKeeffe", 6)[4]), labels = c("Control", "+ Antibiotics"))+
+  scale_shape_manual(name = "Timing", values = c(8, 1, 16), labels = c("Innoculant", "Pre-Treatment", "Post-Treatment"))+
+  guides(color = guide_legend(order = 1), shape = guide_legend(order =2))
+#  xlim(c(-0.4, 0.6))+
+#  ylim(c(-0.4, 0.45))
+
+CommComp_PCoA
+
+ggsave("../output/GM_Fig5.png", width = 7, height = 4)
+#ggsave("../output/GM_Fig5_ASV.png", width = 7, height = 4)
+
+
+ggplot(data = subset(CC.plot, CC.plot$Set != 8), aes(x = Day, y = V2, group = ABX))+
+  geom_point(cex = 3)+
+  geom_smooth(method = "loess")
+```
+
+```{r}
+library(indicspecies)
+adonis2(OTUs.r.PA ~ GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),]$ABX)
+
+vegdist(GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),1:2], method = "euclid")
+
+mantel(OTUs.r.PA, vegdist(env.data, method = "euclid"))
+
+env.data <- as.data.frame(GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),c(1,2,4)])
+env.data[,"Set"] <- as.numeric(env.data[,"Set"])
+env.data[,"Day"] <- as.numeric(env.data[,"Day"])
+env.data$ABX <- (env.data$ABX == "+") * 1
+cc.dbrda <- dbrda(CC.db ~., as.data.frame(env.data))
+png(file = "../output/CC.dbrda.png", width = 500, height = 500)
+ordiplot(cc.dbrda)
+dev.off()
+
+indval_Day <- multipatt(OTUs.r.PA, cluster = GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),]$Day, func = "IndVal.g", control = how(nperm=999))
+summary(indval_Day, indvalcomp = TRUE)
+
+indval_ABX <- multipatt(OTUs.r.PA, cluster = GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),]$ABX, func = "IndVal.g", control = how(nperm=999))
+summary(indval_ABX, indvalcomp = TRUE)
+
+
+```
+```{r}
+OTUs.PA <- as.data.frame(cbind(rownames(OTUs.r.PA), OTUs.r.PA))
+OTUs.corr <- as.data.frame(colnames(OTUs.PA))
+colnames(OTUs.corr) <- c("OTU")
+
+cor(as.numeric(OTUs.PA[,paste0("Otu001")]), as.numeric(OTUs.PA[,paste0("Otu002")]), method = "pearson")
+
+for (otu1 in OTUs.corr$OTU){
+  corr <- c()
+  for(otu2 in OTUs.corr$OTU){
+    corr <- c(corr, cor(as.numeric(OTUs.PA[,paste0(otu1)]), as.numeric(OTUs.PA[,paste0(otu2)]), method = "pearson"))
+  }
+  OTUs.corr[,paste0(otu1)] <- corr
+}
+
+OTUs.dist <- ((1-OTUs.corr[,3:666])/2)
+OTUs.dist <- OTUs.dist[-c(1:3), -c(1:2)]
+rownames(OTUs.dist) <- colnames(OTUs.corr[,5:666])
+OTUs.dist <- as.matrix(OTUs.dist)
+OTUs.dist <- as.dist(OTUs.dist, upper = TRUE, diag = TRUE)
+saveRDS(OTUs.dist, "../data/OTUs.dist")
+```
+
+```{r}
+#Read in saved distance matrix
+OTUs.dist <- readRDS("../data/OTUs.dist")
+
+#Perform clustering with 6 clusters
+set.seed(47401)
+kmeans.clust <- kmeans(OTUs.dist,centers=2)
+
+```
+
+```{r}
+library(viridis)
+
+str(CC.db)
+order <- rev(attr(CC.db, "Labels"))
+levelplot(as.matrix(CC.db)[,order], aspect = "iso", col.regions = inferno, xlab = "Sample", y = "Sample", scales = list(cex =0.5), main = "Jaccard")
+
+CC.ward <- hclust(CC.db, method = "ward.D2")
+plot(CC.ward)
+
+pdf("../output/CC.pdf", width = 25, height = 25)
+par(mar = c(10,10,10,10))
+gplots::heatmap.2(as.matrix(OTUs.r.PA), distfun = function(x) vegdist(x, method = "jaccard"), hclustfun = function(x) hclust(x, method = "ward.D2"), col = viridis, trace = "none", density.info = "none", cexRow = 1, cexCol = 0.5)
+dev.off()
+
+```
+
+```{r}
+pairwise.db <- data.frame("Gut_ID" = NA, "Day" = NA, "Dist" = NA)
+for(set in c(4:9)){
+  day0 <- paste("GSF4147_GM", set, sep = "")
+  for(gut in c("A", "B")){
+    for(day in c(1:7)){
+      y <- paste(day0, "_D", day, gut, sep = "")
+      if(day == 1){
+        x <- day0
+        #Dist <- designdist(OTUs.r.PA[c(as.character(x), as.character(y)),], method = "(A+B-2*J)/(A+B-J)", terms = c("binary"))
+        Dist <- vegdist(OTUs.r.PA[c(as.character(x), as.character(y)),], method = "jaccard")
+#        Dist <- (ncol(OTUs.r.PA[as.character(x),which(colSums(OTUs.r.PA) > 0)]))
+      }
+      else if(set == 5 & day %in% c(5,6) & gut == "B"){
+        print("skip")
+        Dist <- NA
+      }
+      else if(set == 6 & day %in% c(4,5) & gut == "A"){
+        print("skip")
+        Dist <- NA
+      }
+      else{
+        x <- paste(day0, "_D", day-1, gut, sep = "")
+        #Dist <- designdist(OTUs.r.PA[c(as.character(x), as.character(y)),], method = "(A+B-2*J)/(A+B-J)", terms = c("binary"))
+        Dist <- vegdist(OTUs.r.PA[c(as.character(x), as.character(y)),], method = "jaccard")
+      }
+      Gut_ID <- paste(set, gut, sep = "_")
+      Day <- day
+      pairwise.db <- rbind(pairwise.db, c(Gut_ID, Day, Dist))
+    }
+  }
+}
+
+pairwise.db <- pairwise.db[-1,]
+
+pairwise.db$Dist <- as.numeric(pairwise.db$Dist)
+pairwise.db$ABX <- c(rep("+", 14), rep("-", 14), rep("+", 14), rep("-", 14), rep("-", 14), rep("+", 14))
+pairwise.db$pre <- pairwise.db$Day < 5
+
+model <- lme(Dist ~ Day * ABX, 
+             random = ~1 | Gut_ID, 
+             data = pairwise.db, 
+             na.action = na.exclude)
+anova(model)
+
+library(emmeans)
+emm <- emmeans(model, ~ Day)
+pairs(emmeans(model, ~ Day))
+cld(emm)
+
+GM_meta$Gut_ID <- paste(GM_meta$Set, GM_meta$Gut, sep = "_")
+GM_meta$Day <- as.factor(GM_meta$Day)
+model <- lme(S.obs ~ Day * ABX, 
+             random = ~1 | Gut_ID, 
+             data = GM_meta, 
+             na.action = na.exclude)
+anova(model)
+
+library(emmeans)
+emm <- emmeans(model, ~ Day:ABX)
+pairs(emmeans(model, ~ Day:ABX))
+cld(emm)
+
+ggplot(pairwise.db, aes(x = Day, y = Dist, group = interaction(Day, ABX), color = ABX))+
+  geom_boxplot()
+
+ggplot(pairwise.db, aes(x = Day, y = Dist))+
+  geom_boxplot()
+
+mean(GM_meta$S.obs, na.rm = TRUE)
+sd(GM_meta$S.obs, na.rm = TRUE)/sqrt(length(GM_meta$S.obs))
+```
+
+```{r}
+GM_meta$pre <- ifelse(GM_meta$Day < 5, "pre", "post")
+pairwise.db <- data.frame("Site1" = NA, "Site2" = NA, "Dist" = NA, "Match" = NA, "Post" = NA)
+shift <- 1
+for(x in rownames(OTUs.r.PA[])){
+  for(y in rownames(OTUs.r.PA[-(1:shift),])){
+    match <- GM_meta[x, "ABX"] == GM_meta[y, "ABX"]
+    post <- GM_meta[x, "pre"] == GM_meta[y, "pre"]
+    pairwise.db <- rbind(pairwise.db, c(x, y, designdist(OTUs.r.PA[c(as.character(x), as.character(y)),], method = "(A+B-2*J)/(A+B-J)", terms = c("binary")), match, post))
+#    pairwise.db <- rbind(pairwise.db, c(x, y, vegdist(OTUs.r.PA[c(as.character(x), as.character(y)),], method = "euclidean"), match))
+  }
+  shift <- shift + 1
+}
+
+pairwise.db <- pairwise.db[-1,]
+pairwise.db$Dist <- as.numeric(pairwise.db$Dist)
+
+hist(pairwise.db$Dist)
+boxplot(as.numeric(pairwise.db$Dist) ~ pairwise.db$Post)
+t.test(as.numeric(pairwise.db$Dist) ~ pairwise.db$Post, alternative = "two.sided", var.equal = FALSE)
+summary(aov(data = pairwise.db, formula = Dist~Post:Match))
+cld(emmeans(aov(data = pairwise.db, formula = Dist~Post:Match), ~Post:Match))
+
+ggplot(pairwise.db, aes(x = interaction(Match, Post), y = Dist))+
+  geom_jitter(color = alpha("black", 0.05))+
+  geom_boxplot(cex = 0.75, color = moma.colors("Sidhu", 7)[3], fill = NA)+
+  ylab("Sørenson distance")+
+#  scale_x_discrete(labels = c("Unmatched", "Matched"))+
+  theme(axis.title.x = element_blank())+
+  showSignificance(c(1,2), 1.2, -0.1, "***")+
+  ylim(c(0, 1.3))
+```
+
+```{r}
+S_ABX <- ggplot(GM_meta, aes(x = Day, y = S, color = ABX, group = ABX))+
+  annotate("rect", xmin = 4.05, xmax = Inf, ymin = -Inf, ymax = Inf, fill = moma.colors("Sidhu", 7)[3], alpha=.07)+
+  geom_point(cex = 1.25)+
+  geom_smooth(method = "loess")+
+  scale_x_continuous(breaks = c(1,2,3,4,5,6,7), limits = c(0.85, 7.15))+
+  ylab("Observed richness")+
+  xlab("Day")+
+  annotate(geom = "text", x = 5.5, y = 200, label = "Antibiotic treatment", color = moma.colors("Sidhu", 7)[3])+
+#  geom_text(data = subset(N_cld, N_cld$Plate == "AMX"), aes(x = x, y = y, label = label, color = ABX), show.legend = FALSE)+
+  scale_color_manual(name = "Treatment", values = c(moma.colors("Sidhu", 7)[1], moma.colors("Sidhu", 7)[3]), labels = c("No antibiotics", "Antibiotics"))+
+  theme(legend.position = "none", axis.title.x = element_blank(), legend.text = element_text(size = 10), legend.title = element_text(size = 14))
+
+S_ABX
+```
+
+```{r}
+OTUs.tax.c <- OTUs.tax[OTUs.tax$OTU %in% unique(colnames(OTUs.r.REL)),]
+
+taxa <- as.data.frame(GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),])
+for(x in unique(OTUs.tax$Genus)){
+  list <- data.frame(rep(0, 88))
+  colnames(list) <- c(as.character(x))
+  for(y in OTUs.tax.c$OTU){
+    if(subset(OTUs.tax.c, OTUs.tax.c$OTU == y)$Genus == x){
+      list[,x] <- list[,x] + as.data.frame(OTUs.r[,y])
+    }
+  }
+  taxa[,as.character(x)] <- list[,x]
+}
+
+colnames(taxa)
+
+taxa <- taxa[,-c(1:6)]
+taxa.rel <- decostand(taxa, method = "total")
+taxa.rel <- cbind(GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),], taxa.rel)
+taxa.long <- gather(taxa.rel, Genus, REL, Bacillaceae_unclassified:Candidatus_Solibacter)
+taxa.long$pre <- taxa.long$Day < 5
+
+GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),]$Day > 5
+
+taxa.rel <- cbind(GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),])
+
+taxa.rel$pre <- GM_meta[!(rownames(GM_meta) %in% c("GSF4147_GM5_D5B", "GSF4147_GM6_D4A")),]$Day > 5
+
+taxa.rel <- cbind(taxa.rel, OTUs.r.REL)
+
+colnames(taxa.rel)
+taxa.long <- gather(taxa.rel, OTU, REL, Otu001:Otu908)
+
+taxa.long$Day <- as.numeric(taxa.long$Day)
+
+ggplot(taxa.long, aes(x = interaction(ABX,pre,OTU), y = REL,color = OTU))+
+  geom_violin()+
+  guides(color = "none")
+
+Taxa_Day <- ggplot(taxa.long, aes(x = Day, y = REL, group = interaction(Genus,ABX), color = ABX, shape = ABX))+
+  geom_smooth(method = "loess", se = F)+
+  geom_point(alpha = 0.3, size = 2)+
+  ylab("Relative abundance")+
+  labs(color = "Family")+
+  xlab(expression(paste("Day")))+
+  theme(legend.text = element_text(size = 8), axis.title = element_text(size = 20))+
+  scale_color_manual(values = moma.colors("Sidhu", 3))+
+  theme(legend.position = "bottom")+
+  guides(color = "none")
+Taxa_Day
+ 
+
+ggsave("../output/Taxa_day.png", width = 8, height = 7)
+```
 
